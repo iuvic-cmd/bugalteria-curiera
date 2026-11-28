@@ -144,7 +144,8 @@ function render() {
     .sort((a, b) => String(b.o.data || "").localeCompare(String(a.o.data || "")));
   const inc = UI.r2(dayOps.filter(x => x.n.kind === "income").reduce((t, x) => t + x.n.amount, 0));
   const exp = UI.r2(dayOps.filter(x => x.n.kind === "expense").reduce((t, x) => t + x.n.amount, 0));
-  const net = UI.r2(inc - exp);
+  const earn = UI.r2(+(rec && rec.total) || 0); // заработок за заказы за день
+  const net = UI.r2(earn + inc - exp);        // баланс дня = заказы + доходы − расходы (как «Чистый доход» в «Отчётах»)
   const opRows = dayOps.map(({ o, n }) => {
     const tm = String(o.data || "").slice(11, 16);
     const sub = [tm && tm !== "00:00" ? tm : "", o.koshel || "", o.zametka || "", o.pm ? "📋 " + o.pm : ""].filter(Boolean).map(esc).join(" · ");
@@ -152,8 +153,8 @@ function render() {
     return row("fin.html", (isInc ? "🟢 " : "🔴 ") + esc(n.cat || (isInc ? "Доход" : "Расход")), sub,
       `<span class="${isInc ? "ok" : "bad"}">${isInc ? "+" : "−"}${fmt(n.amount)}</span>`);
   }).join("");
-  $("cOps").innerHTML = `<h2>Доходы и расходы за день <a href="fin.html">Финансы →</a></h2>` + (dayOps.length
-    ? `<div class="row" style="border:0;padding-top:0"><span>Итого за день<small>доход ${fmt(inc)} · расход ${fmt(exp)}</small></span><b class="big ${net >= 0 ? "ok" : "bad"}" style="font-size:20px">${net > 0 ? "+" : net < 0 ? "−" : ""}${fmt(Math.abs(net))}</b></div>` + opRows
+  $("cOps").innerHTML = `<h2>Доходы и расходы за день <a href="fin.html">Финансы →</a></h2>` + (dayOps.length || earn > 0
+    ? `<div class="row" style="border:0;padding-top:0"><span>Баланс за день<small>заказы ${fmt(earn)} · доход ${fmt(inc)} · расход ${fmt(exp)}</small></span><b class="big ${net >= 0 ? "ok" : "bad"}" style="font-size:20px">${net > 0 ? "+" : net < 0 ? "−" : ""}${fmt(Math.abs(net))}</b></div>` + opRows
     : `<div class="empty">Сегодня операций нет</div>`);
 
   // 2. Зарплата
