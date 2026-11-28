@@ -294,9 +294,11 @@
 
     const rows = (list, cls, sign) => list.map(o =>
       `<div class="list-row"><span>${esc(o.cat)}</span><b class="${cls}">${sign}${fmt(Math.abs(num(o.amount)))} лей</b></div>`).join("");
+    const totalRow = (title, cls, sign, sum) =>
+      `<div class="list-row" style="font-weight:700;border-top:2px solid var(--border)"><span>${title}</span><b class="${cls}">${sign}${fmt(sum)} лей</b></div>`;
     $("dayOpsList").innerHTML =
-      (incOps.length ? `<b>Доходы дня:</b>` + rows(incOps, "pos", "+") : "") +
-      (ops.length ? `<b style="display:block;margin-top:8px">Траты дня:</b>` + rows(ops, "neg", "−") : "") +
+      (incOps.length ? `<b>Доходы дня:</b>` + rows(incOps, "pos", "+") + totalRow("Итого доходы", "pos", "+", income) : "") +
+      (ops.length ? `<b style="display:block;margin-top:8px">Траты дня:</b>` + rows(ops, "neg", "−") + totalRow("Итого расходы", "neg", "−", expenses) : "") +
       (!incOps.length && !ops.length ? `<div class="list-row muted">Нет доходов и трат</div>` : "");
 
     $("dayStatsContainer").style.display = "block";
