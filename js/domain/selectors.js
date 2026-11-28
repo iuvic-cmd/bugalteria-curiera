@@ -133,7 +133,7 @@
 
   // ---- Факт из «Финансов» (поддерживает оба формата журнала) ----
   function planOps() {
-    return State.getOps().map(o => {
+    const conv = o => {
       const date = /^\d{4}-\d{2}$/.test(o.pm || "") ? o.pm + "-01" : normDate(o.data || o.date); // pm = «в план этого месяца»
       if (o.tip) {
         const base = Math.abs(+(o.baz != null ? o.baz : o.summa) || 0), s = Math.abs(+o.summa || 0);
@@ -150,10 +150,23 @@
         return null;
       }
       return null;
+    };
+    // oid/pt/raw/tip — для привязки операций к задачам плана (pt = «ГГГГ-ММ|id задачи»)
+    return State.getOps().map(o => {
+      const r = conv(o);
+      if (r) { r.oid = o.id; r.pt = o.pt ? String(o.pt) : ""; r.raw = String(o.data || o.date || "").slice(0, 16); r.tip = o.tip; }
+      return r;
     }).filter(Boolean);
   }
-  function autoFact(src, ym, OPS) {
-    const inM = OPS.filter(o => o.date.startsWith(ym));
+  // taskId (необязательно): если к задаче привязаны конкретные операции — факт = их сумма (в любом месяце даты);
+  // привязанные к задаче операции не попадают в расчёт других задач.
+  function autoFact(src, ym, OPS, taskId) {
+    src = src || "";
+    if (taskId != null) {
+      const key = ym + "|" + taskId, L = OPS.filter(o => o.pt === key);
+      if (L.length) return L.reduce((a, o) => a + o.s, 0);
+    }
+    const inM = OPS.filter(o => o.date.startsWith(ym) && !o.pt);
     if (src === "lombard" || src === "credit" || src === "card") return inM.filter(o => o.type === src).reduce((a, o) => a + o.s, 0);
     if (src.startsWith("credit:") || src.startsWith("card:")) {
       const tp = src.split(":")[0], name = src.slice(tp.length + 1).toLowerCase();
@@ -290,7 +303,7 @@
         let plan = 0, fact = 0, covered = 0, count = 0;
         const open = [];
         pl.sections.forEach(sec => sec.tasks.forEach(t => {
-            const auto = isAuto(t), p = pnum(t.plan), f = auto ? Math.round(autoFact(t.src, ym, OPS)) : pnum(t.fact);
+            const linked = OPS.some(o => o.pt === ym + "|" + t.id), auto = isAuto(t) || linked, p = pnum(t.plan), f = auto ? Math.round(autoFact(t.src, ym, OPS, t.id)) : pnum(t.fact);
             const done = !!(t.done || (auto && p > 0 && f >= p));
             plan += p; fact += f; count++;
             covered += done ? p : Math.min(f, p);
