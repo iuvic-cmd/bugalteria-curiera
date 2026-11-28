@@ -94,7 +94,12 @@
     .modal-box label.chk input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
     .hint { font-size: 12px; color: var(--text-dim); margin-top: 6px; line-height: 1.4; }
     .err { color: var(--red); font-size: 13px; min-height: 18px; margin-top: 6px; }
-  </style>
+  .linkbtn{width:100%;margin-top:8px;padding:11px;border:1px dashed var(--accent);border-radius:10px;background:transparent;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
+.lpick{max-height:48vh;overflow:auto;margin:6px 0;border:1px solid var(--border);border-radius:10px}
+.lrow{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-bottom:1px solid var(--border);cursor:pointer}
+.lrow:last-child{border-bottom:0}.lrow input{width:auto;margin-top:3px}.lrow small{display:block;color:var(--text-dim);font-size:12px}
+.lrow .am{margin-left:auto;font-weight:700;white-space:nowrap}
+</style>
 </head>
 <body>
 
@@ -146,6 +151,22 @@
   </div>
 </nav>
 
+<!-- Выбор операций для задачи -->
+<div id="linkModal" class="modal">
+  <div class="modal-box">
+    <h3 id="linkTitle">Операции для задачи</h3>
+    <input id="linkQ" placeholder="🔍 Поиск по категории или заметке" oninput="renderLinkList()">
+    <div class="hint">Отметьте операции, которые относятся к этой задаче. Факт будет равен их сумме, и эти операции не попадут в другие задачи.</div>
+    <div class="lpick" id="linkList"></div>
+    <div class="hint" id="linkSum"></div>
+    <div class="row">
+      <button onclick="closeLinkPicker()">Отмена</button>
+      <button onclick="clearLinks()">Снять все</button>
+      <button class="pri" onclick="saveLinks()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
 <!-- Модалка задачи -->
 <div id="taskModal" class="modal">
   <div class="modal-box">
@@ -169,8 +190,10 @@
     <div id="tCatWrap" style="display:none">
       <input id="tCat" list="catList" placeholder="Категория или имя, например Топливо">
       <datalist id="catList"></datalist>
-      <div class="hint">Берутся все операции за месяц, в названии категории которых есть этот текст. Можно добавить слово из заметки через «|», например: электричество|ноябрь. Платёж другого месяца — в «Финансах» нажмите на операцию → «📋 В план месяца».</div>
+      <div class="hint">Берутся все операции за месяц, в названии категории которых есть этот текст. Нужны только конкретные операции — нажмите «🔗 Выбрать операции» ниже.</div>
     </div>
+    <button type="button" class="linkbtn" onclick="openLinkPicker()" id="tLinkBtn">🔗 Выбрать операции для этой задачи</button>
+    <div class="hint" id="tLinkHint"></div>
     <div id="tFactWrap">
       <label>Факт (лей)</label>
       <input id="tFact" inputmode="decimal" placeholder="0">
@@ -324,10 +347,12 @@
   function persist() { plans[viewYm] = P; AppStorage.set("plans", plans); }
   function saveAll() { AppStorage.set("plans", plans); }
 
-  const isAuto = t => !!t.src && t.src !== "manual";
+  const planYm = ym => ym || (P && P.ym) || curYm();
+  const linkedCount = (t, ym) => OPS.filter(o => o.pt === planYm(ym) + "|" + t.id).length;
+  const isAuto = (t, ym) => (!!t.src && t.src !== "manual") || linkedCount(t, ym) > 0;
   const planOps = () => Calc.planOps();
-  const autoFact = (src, ym) => Calc.autoFact(src, ym, OPS);
-  const factOf = (t, ym) => isAuto(t) ? Math.round(autoFact(t.src, ym || (P && P.ym) || curYm())) : num(t.fact);
+  const autoFact = (src, ym, id) => Calc.autoFact(src, ym, OPS, id);
+  const factOf = (t, ym) => { ym = planYm(ym); return isAuto(t, ym) ? Math.round(autoFact(t.src, ym, t.id)) : num(t.fact); };
   const srcLabel = s => s === "lombard" ? "ломбард" : s === "credit" ? "кредиты" : s === "card" ? "кредитки" : s.startsWith("credit:") ? "кредит" : s.startsWith("card:") ? "кредитка" : s.startsWith("reg:") ? "регулярный" : s.startsWith("cat:") ? s.slice(4) : s.startsWith("debt:") ? "долг: " + s.slice(5) : s.startsWith("inc:") ? "доход: " + s.slice(4) : "";
   function detectSrc(title) {
     const l = String(title).toLowerCase();
@@ -435,7 +460,7 @@
         <input type="checkbox" ${checked ? "checked" : ""} ${autoDone ? "disabled" : ""} onchange="toggleDone('${esc(t.id)}', this.checked)">
         <div class="task-title ${checked ? "done" : ""}" onclick="${t.fin || t.sc ? "Notify.show('Создана автоматически')" : `openTaskModal('${esc(t.id)}')`}">
           ${esc(t.title)}
-          ${auto ? `<div><span class="src-tag">авто · ${esc(srcLabel(t.src))}</span></div>` : ""}
+          ${linkedCount(t) ? `<div><span class="src-tag">🔗 выбрано операций: ${linkedCount(t)}</span></div>` : auto ? `<div><span class="src-tag">авто · ${esc(srcLabel(t.src))}</span></div>` : ""}
           ${t.from ? `<div><span class="src-tag carry">↪ из ${esc(monthLabel(t.from))}</span></div>` : ""}
           ${t.carried ? `<div><span class="src-tag carry">➡ перенесено дальше</span></div>` : ""}
           ${t.offPot ? `<div><span class="src-tag carry">💳 с кредитки</span></div>` : ""}
@@ -641,12 +666,68 @@
     $("tSrc").value = src.startsWith("cat:") ? "cat" : src.startsWith("debt:") ? "debt" : src.startsWith("inc:") ? "inc" : src;
     $("tCat").value = src.startsWith("cat:") || src.startsWith("debt:") || src.startsWith("inc:") ? src.slice(src.indexOf(":") + 1) : "";
     srcChanged();
+    updateLinkUi();
     fillSections("tSection", f ? f.sec.key : (secKey || P.sections[0].key));
     $("tErr").textContent = "";
     $("taskModal").classList.add("on");
     if (!id) setTimeout(() => $("tTitle").focus(), 100);
   }
   function closeTaskModal() { $("taskModal").classList.remove("on"); editingTaskId = null; }
+
+  // ---------- Привязка конкретных операций к задаче ----------
+  let linkSel = new Set(), linkCands = [];
+  const linkKey = id => P.ym + "|" + id;
+  function updateLinkUi() {
+    const id = editingTaskId, n = id ? OPS.filter(o => o.pt === linkKey(id)).length : 0;
+    $("tLinkBtn").style.display = id ? "block" : "none";
+    $("tLinkHint").textContent = id ? (n ? `Выбрано операций: ${n}. Факт считается по ним.` : "") : "Сначала сохраните задачу — потом можно выбрать для неё операции.";
+  }
+  function openLinkPicker() {
+    const id = editingTaskId;
+    if (!id) return;
+    const f = findTask(id), key = linkKey(id);
+    $("linkTitle").textContent = "Операции: " + (f ? f.task.title : "");
+    OPS = planOps();
+    const d = new Date(P.ym + "-01T00:00:00"); d.setMonth(d.getMonth() - 2);
+    const from = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-01";
+    linkCands = OPS.filter(o => o.oid != null && (o.pt === key || o.raw.slice(0, 10) >= from))
+      .sort((a, b) => b.raw.localeCompare(a.raw)).slice(0, 400);
+    linkSel = new Set(linkCands.filter(o => o.pt === key).map(o => String(o.oid)));
+    $("linkQ").value = "";
+    renderLinkList();
+    $("linkModal").classList.add("on");
+  }
+  function renderLinkList() {
+    const q = $("linkQ").value.trim().toLowerCase(), key = linkKey(editingTaskId);
+    const rows = linkCands.filter(o => !q || (String(o.cat || o.name || "") + " " + String(o.note || "")).toLowerCase().includes(q)).slice(0, 150);
+    $("linkList").innerHTML = rows.map(o => {
+      const inc = o.type === "inc", other = o.pt && o.pt !== key;
+      const title = o.cat || o.name || o.tip || "Операция";
+      const dt = o.raw.slice(8, 10) + "." + o.raw.slice(5, 7) + " " + o.raw.slice(11, 16);
+      return `<label class="lrow"><input type="checkbox" ${linkSel.has(String(o.oid)) ? "checked" : ""} onchange="toggleLink('${esc(String(o.oid))}', this.checked)">
+        <span><b>${esc(title)}</b><small>${esc(dt)}${o.note ? " · " + esc(o.note) : ""}${other ? " · 🔗 уже в другой задаче" : ""}</small></span>
+        <span class="am ${inc ? "ok" : ""}">${inc ? "+" : "−"}${fmt(o.s)}</span></label>`;
+    }).join("") || `<div class="hint" style="padding:12px">Операций не найдено</div>`;
+    updateLinkSum();
+  }
+  function updateLinkSum() {
+    const sum = linkCands.filter(o => linkSel.has(String(o.oid))).reduce((a, o) => a + o.s, 0);
+    $("linkSum").textContent = linkSel.size ? `Выбрано: ${linkSel.size} · сумма ${fmt(Math.round(sum))}` : "Ничего не выбрано";
+  }
+  function toggleLink(oid, on) { if (on) linkSel.add(oid); else linkSel.delete(oid); updateLinkSum(); }
+  function clearLinks() { linkSel.clear(); renderLinkList(); }
+  function closeLinkPicker() { $("linkModal").classList.remove("on"); }
+  function saveLinks() {
+    const key = linkKey(editingTaskId), ops = State.getOps();
+    ops.forEach(z => {
+      if (!z || z.id == null) return;
+      if (linkSel.has(String(z.id))) z.pt = key; else if (z.pt === key) delete z.pt;
+    });
+    State.setOps(ops);
+    OPS = planOps();
+    closeLinkPicker(); updateLinkUi(); render();
+    Notify.show(linkSel.size ? `🔗 Привязано операций: ${linkSel.size}` : "Привязка снята");
+  }
 
   function saveTask() {
     const title = $("tTitle").value.trim();
