@@ -156,6 +156,10 @@
   <div class="modal-box">
     <h3 id="linkTitle">Операции для задачи</h3>
     <input id="linkQ" placeholder="🔍 Поиск по категории или заметке" oninput="renderLinkList()">
+    <div style="display:flex;gap:6px;margin:6px 0">
+      <select id="linkType" onchange="renderLinkList()" style="flex:1"><option value="all">Все операции</option><option value="inc">Только доходы</option><option value="out">Траты и платежи</option></select>
+      <button type="button" id="linkSalBtn" class="linkbtn" style="margin:0;flex:2" onclick="pickSalary()">💼 Зарплата за прошлый месяц</button>
+    </div>
     <div class="hint">Отметьте операции, которые относятся к этой задаче. Факт будет равен их сумме, и эти операции не попадут в другие задачи.</div>
     <div class="lpick" id="linkList"></div>
     <div class="hint" id="linkSum"></div>
@@ -186,6 +190,7 @@
       <option value="cat">🗂 Траты по категории</option>
       <option value="debt">🤝 Возврат долга человеку</option>
       <option value="inc">💵 Доходы по категории (из «Финансов»)</option>
+      <option value="salary">💼 Зарплата за прошлый месяц (авто из «Учёта»)</option>
     </select>
     <div id="tCatWrap" style="display:none">
       <input id="tCat" list="catList" placeholder="Категория или имя, например Топливо">
@@ -355,7 +360,7 @@
   const planOps = () => Calc.planOps();
   const autoFact = (src, ym, id) => Calc.autoFact(src, ym, OPS, id);
   const factOf = (t, ym) => { ym = planYm(ym); return isAuto(t, ym) ? Math.round(autoFact(t.src, ym, t.id)) : num(t.fact); };
-  const srcLabel = s => s === "lombard" ? "ломбард" : s === "credit" ? "кредиты" : s === "card" ? "кредитки" : s.startsWith("credit:") ? "кредит" : s.startsWith("card:") ? "кредитка" : s.startsWith("reg:") ? "регулярный" : s.startsWith("cat:") ? s.slice(4) : s.startsWith("debt:") ? "долг: " + s.slice(5) : s.startsWith("inc:") ? "доход: " + s.slice(4) : "";
+  const srcLabel = s => s === "lombard" ? "ломбард" : s === "credit" ? "кредиты" : s === "card" ? "кредитки" : s.startsWith("credit:") ? "кредит" : s.startsWith("card:") ? "кредитка" : s.startsWith("reg:") ? "регулярный" : s.startsWith("cat:") ? s.slice(4) : s.startsWith("debt:") ? "долг: " + s.slice(5) : s.startsWith("inc:") ? "доход: " + s.slice(4) : s === "salary" ? "зарплата за прошлый месяц" : "";
   function detectSrc(title) {
     const l = String(title).toLowerCase();
     if (l.includes("ломбард")) return "lombard";
@@ -697,12 +702,16 @@
       .sort((a, b) => b.raw.localeCompare(a.raw)).slice(0, 400);
     linkSel = new Set(linkCands.filter(o => o.pt === key).map(o => String(o.oid)));
     $("linkQ").value = "";
+    const inc = !!(f && isIncSec(f.sec));
+    $("linkType").value = inc ? "inc" : "out";
+    $("linkSalBtn").style.display = inc ? "block" : "none";
     renderLinkList();
     $("linkModal").classList.add("on");
   }
   function renderLinkList() {
     const q = $("linkQ").value.trim().toLowerCase(), key = linkKey(linkTaskId);
-    const rows = linkCands.filter(o => !q || (String(o.cat || o.name || "") + " " + String(o.note || "")).toLowerCase().includes(q)).slice(0, 150);
+    const tp = $("linkType").value;
+    const rows = linkCands.filter(o => (tp === "all" || (tp === "inc") === (o.type === "inc")) && (!q || (String(o.cat || o.name || "") + " " + String(o.note || "")).toLowerCase().includes(q))).slice(0, 150);
     $("linkList").innerHTML = rows.map(o => {
       const inc = o.type === "inc", other = o.pt && o.pt !== key;
       const title = o.cat || o.name || o.tip || "Операция";
@@ -716,6 +725,15 @@
   function updateLinkSum() {
     const sum = linkCands.filter(o => linkSel.has(String(o.oid))).reduce((a, o) => a + o.s, 0);
     $("linkSum").textContent = linkSel.size ? `Выбрано: ${linkSel.size} · сумма ${fmt(Math.round(sum))}` : "Ничего не выбрано";
+  }
+  // Выплаты зарплаты за прошлый месяц (ref.t === "salary") — для декабрьского плана это ноябрьская зарплата
+  function pickSalary() {
+    const d = new Date(P.ym + "-01T00:00:00"); d.setMonth(d.getMonth() - 1);
+    const prev = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+    const hit = linkCands.filter(o => o.ref && o.ref.t === "salary" && o.ref.ym === prev);
+    hit.forEach(o => linkSel.add(String(o.oid)));
+    renderLinkList();
+    Notify.show(hit.length ? `💼 Выбрано выплат: ${hit.length}` : "Выплат зарплаты за прошлый месяц не нашёл");
   }
   function toggleLink(oid, on) { if (on) linkSel.add(oid); else linkSel.delete(oid); updateLinkSum(); }
   function clearLinks() { linkSel.clear(); renderLinkList(); }
