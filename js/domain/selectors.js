@@ -154,7 +154,7 @@
     // oid/pt/raw/tip — для привязки операций к задачам плана (pt = «ГГГГ-ММ|id задачи»)
     return State.getOps().map(o => {
       const r = conv(o);
-      if (r) { r.oid = o.id; r.pt = /^\d{4}-\d{2}\|.+$/.test(String(o.pt || "")) && !/\|(null|undefined)$/.test(String(o.pt)) ? String(o.pt) : ""; r.raw = String(o.data || o.date || "").slice(0, 16); r.tip = o.tip; r.ref = o.ref || null; }
+      if (r) { r.oid = o.id; r.pt = /^\d{4}-\d{2}\|.+$/.test(String(o.pt || "")) && !/\|(null|undefined)$/.test(String(o.pt)) ? String(o.pt) : ""; r.raw = String(o.data || o.date || "").slice(0, 16); r.tip = o.tip; r.ref = o.ref || null; r.hasPm = /^\d{4}-\d{2}$/.test(o.pm || ""); }
       return r;
     }).filter(Boolean);
   }
@@ -179,9 +179,19 @@
     // «cat:электричество|ноябрь» — категория + слово, которое должно быть в заметке операции
     const nameKw = x => { const i = x.indexOf("|"); return i < 0 ? [x.toLowerCase().trim(), ""] : [x.slice(0, i).toLowerCase().trim(), x.slice(i + 1).toLowerCase().trim()]; };
     const hasKw = (o, kw) => !kw || String(o.note || "").toLowerCase().includes(kw);
+    // Период плана начинается с первой выплаты зарплаты за ПРЕДЫДУЩИЙ месяц (получили зарплату — живём по новому плану),
+    // а заканчивается началом следующего плана. Возвраты долгов в этот период идут в план автоматически.
+    const addM = (y, k) => { const [a, b] = y.split("-").map(Number), d = new Date(a, b - 1 + k, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+    const periodStart = y => {
+      const p = addM(y, -1);
+      const t = OPS.filter(o => o.type === "inc" && o.ref && o.ref.t === "salary" && o.ref.ym === p).map(o => o.raw).sort();
+      return t.length ? t[0] : y + "-01 00:00";
+    };
     if (src.startsWith("debt:")) {
-      const who = src.slice(5).toLowerCase();
-      return inM.filter(o => o.type === "debt" && o.cat.toLowerCase().includes(who)).reduce((a, o) => a + o.s, 0);
+      const who = src.slice(5).toLowerCase(), from = periodStart(ym), to = periodStart(addM(ym, 1));
+      return OPS.filter(o => o.type === "debt" && !o.pt && o.cat.toLowerCase().includes(who)
+          && (o.hasPm ? o.date.startsWith(ym) : o.raw >= from && o.raw < to))
+        .reduce((a, o) => a + o.s, 0);
     }
     if (src.startsWith("cat:")) {
       const [name, kw] = nameKw(src.slice(4));
