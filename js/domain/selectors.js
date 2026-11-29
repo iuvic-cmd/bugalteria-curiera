@@ -154,7 +154,7 @@
     // oid/pt/raw/tip — для привязки операций к задачам плана (pt = «ГГГГ-ММ|id задачи»)
     return State.getOps().map(o => {
       const r = conv(o);
-      if (r) { r.oid = o.id; r.pt = o.pt ? String(o.pt) : ""; r.raw = String(o.data || o.date || "").slice(0, 16); r.tip = o.tip; }
+      if (r) { r.oid = o.id; r.pt = /^\d{4}-\d{2}\|.+$/.test(String(o.pt || "")) && !/\|(null|undefined)$/.test(String(o.pt)) ? String(o.pt) : ""; r.raw = String(o.data || o.date || "").slice(0, 16); r.tip = o.tip; }
       return r;
     }).filter(Boolean);
   }
@@ -338,15 +338,23 @@
         const near = (den, lead) => den > 0 && dom >= Math.max(1, Math.min(den, dim) - lead);
         const late = den => dom > Math.min(den, dim);
         const out = [];
-        (AppStorage.get("kredity", []) || []).filter(k => +k.ostatok > 0 && k.posl !== ym && near(+k.den, 5))
+        // Задачи плана текущего месяца, отмеченные «выполнено», — по ним напоминание не нужно (платёж закрыт или относится к следующему месяцу)
+        const closed = new Set();
+        const pl = (AppStorage.get("plans", {}) || {})[ym];
+        if (pl && Array.isArray(pl.sections)) pl.sections.forEach(sec => (sec.tasks || []).forEach(t => { if (t.done && t.src) closed.add(String(t.src)); }));
+        (AppStorage.get("kredity", []) || []).filter(k => +k.ostatok > 0 && k.posl !== ym && near(+k.den, 5) && !closed.has("credit:" + k.nazvanie))
             .forEach(k => out.push({ icon: "🏛", title: k.nazvanie, sum: +k.plat || 0, den: +k.den, late: late(+k.den) }));
-        (AppStorage.get("kartki", []) || []).filter(c => +c.dolg > 0 && c.posl !== ym && near(+c.den, 5))
+        (AppStorage.get("kartki", []) || []).filter(c => +c.dolg > 0 && c.posl !== ym && near(+c.den, 5) && !closed.has("card:" + c.nazvanie))
             .forEach(c => out.push({ icon: "💳", title: c.nazvanie, sum: +c.min > 0 ? Math.min(+c.min, +c.dolg) : +c.dolg, den: +c.den, late: late(+c.den) }));
         const lo = (AppStorage.get("lombard", []) || []).filter(b => +b.ostatok > 0.005);
         const info = AppStorage.get("lombard_info", {}) || {};
         const due = lombard(ym).due;
-        if (lo.length && due > 0 && near(+info.den, 5)) out.push({ icon: "🥇", title: "Ломбард: проценты", sum: due, den: +info.den, late: late(+info.den) });
-        (AppStorage.get("regulyarnye", []) || []).filter(r => r.tip === "Трата" && r.posl !== ym && near(+r.den, 3))
+        if (lo.length && due > 0 && near(+info.den, 5) && !closed.has("lombard")) out.push({ icon: "🥇", title: "Ломбард: проценты", sum: due, den: +info.den, late: late(+info.den) });
+        // Платёж, уже сделанный (в том числе заранее): трата той же категории и суммы, отнесённая к этому месяцу (по дате или «📋 В план месяца»)
+        const opsAll = State.getOps() || [];
+        const paidInMonth = r => opsAll.some(o => o && o.tip === "Трата" && o.kat === r.kat && Math.abs((+o.summa || 0) - (+r.summa || 0)) <= Math.max(1, (+r.summa || 0) * 0.02)
+            && (/^\d{4}-\d{2}$/.test(o.pm || "") ? o.pm === ym : String(o.data || o.date || "").startsWith(ym)));
+        (AppStorage.get("regulyarnye", []) || []).filter(r => r.tip === "Трата" && r.posl !== ym && near(+r.den, 3) && !closed.has("reg:" + r.nazvanie) && !paidInMonth(r))
             .forEach(r => out.push({ icon: "🔁", title: r.nazvanie, sum: +r.summa || 0, den: +r.den, late: late(+r.den) }));
         return out.sort((a, b) => a.den - b.den);
     }
