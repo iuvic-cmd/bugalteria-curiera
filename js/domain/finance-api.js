@@ -257,7 +257,7 @@
             State.setWallets(ws); AppStorage.set("dolgi", list);
             return this._rec("Долг", s, wallet, { date, kat: kk, napr: borrowed ? "взял" : "дал", zametka: note, did: d.id });
         },
-        debtPay({ date, debtId, wallet, amount }) {
+        debtPay({ date, debtId, wallet, amount, pm }) {
             const s = this._pos(amount), list = AppStorage.get("dolgi", []) || [], d = list.find(x => x.id === debtId);
             if (!d) throw new Error("Долг не найден");
             const me = d.napr === "Я должен", ws = this._wallets(wallet);
@@ -265,7 +265,7 @@
             if (me && ws[wallet] < s) throw new Error("Недостаточно средств");
             ws[wallet] = UI.r2(ws[wallet] + (me ? -s : s)); d.ostatok = UI.r2(d.ostatok - s);
             State.setWallets(ws); AppStorage.set("dolgi", list);
-            return this._rec("Долг", s, wallet, { date, kat: d.kto, napr: me ? "вернул я" : "вернули мне", did: d.id });
+            return this._rec("Долг", s, wallet, { date, kat: d.kto, napr: me ? "вернул я" : "вернули мне", did: d.id, pm: pmOk(pm) });
         },
 
         // --- Цели накоплений ---
