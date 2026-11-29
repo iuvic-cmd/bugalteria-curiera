@@ -343,6 +343,8 @@
   let editingTaskId = null;
   let editMode = false;
   let OPS = [];
+  // Чистка ошибочных привязок вида «ГГГГ-ММ|null» (остались от прежней версии)
+  (function () { const ops = State.getOps(); let ch = false; ops.forEach(z => { if (z && z.pt && /\|(null|undefined)?$/.test(String(z.pt))) { delete z.pt; ch = true; } }); if (ch) State.setOps(ops); })();
 
   function persist() { plans[viewYm] = P; AppStorage.set("plans", plans); }
   function saveAll() { AppStorage.set("plans", plans); }
@@ -675,7 +677,7 @@
   function closeTaskModal() { $("taskModal").classList.remove("on"); editingTaskId = null; }
 
   // ---------- Привязка конкретных операций к задаче ----------
-  let linkSel = new Set(), linkCands = [];
+  let linkSel = new Set(), linkCands = [], linkTaskId = null;   // linkTaskId — задача, для которой открыт выбор (не зависит от окна задачи)
   const linkKey = id => P.ym + "|" + id;
   function updateLinkUi() {
     const id = editingTaskId, n = id ? OPS.filter(o => o.pt === linkKey(id)).length : 0;
@@ -685,6 +687,7 @@
   function openLinkPicker() {
     const id = editingTaskId;
     if (!id) return;
+    linkTaskId = id;
     const f = findTask(id), key = linkKey(id);
     $("linkTitle").textContent = "Операции: " + (f ? f.task.title : "");
     OPS = planOps();
@@ -698,7 +701,7 @@
     $("linkModal").classList.add("on");
   }
   function renderLinkList() {
-    const q = $("linkQ").value.trim().toLowerCase(), key = linkKey(editingTaskId);
+    const q = $("linkQ").value.trim().toLowerCase(), key = linkKey(linkTaskId);
     const rows = linkCands.filter(o => !q || (String(o.cat || o.name || "") + " " + String(o.note || "")).toLowerCase().includes(q)).slice(0, 150);
     $("linkList").innerHTML = rows.map(o => {
       const inc = o.type === "inc", other = o.pt && o.pt !== key;
@@ -718,14 +721,15 @@
   function clearLinks() { linkSel.clear(); renderLinkList(); }
   function closeLinkPicker() { $("linkModal").classList.remove("on"); }
   function saveLinks() {
-    const key = linkKey(editingTaskId), ops = State.getOps();
+    if (!linkTaskId) { closeLinkPicker(); return; }
+    const key = linkKey(linkTaskId), ops = State.getOps();
     ops.forEach(z => {
       if (!z || z.id == null) return;
       if (linkSel.has(String(z.id))) z.pt = key; else if (z.pt === key) delete z.pt;
     });
     State.setOps(ops);
     OPS = planOps();
-    closeLinkPicker(); updateLinkUi(); render();
+    closeLinkPicker(); if (editingTaskId) updateLinkUi(); render();
     Notify.show(linkSel.size ? `🔗 Привязано операций: ${linkSel.size}` : "Привязка снята");
   }
 
