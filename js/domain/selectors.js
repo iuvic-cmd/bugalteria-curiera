@@ -154,7 +154,7 @@
     // oid/pt/raw/tip — для привязки операций к задачам плана (pt = «ГГГГ-ММ|id задачи»)
     return State.getOps().map(o => {
       const r = conv(o);
-      if (r) { r.oid = o.id; r.pt = /^\d{4}-\d{2}\|.+$/.test(String(o.pt || "")) && !/\|(null|undefined)$/.test(String(o.pt)) ? String(o.pt) : ""; r.raw = String(o.data || o.date || "").slice(0, 16); r.tip = o.tip; }
+      if (r) { r.oid = o.id; r.pt = /^\d{4}-\d{2}\|.+$/.test(String(o.pt || "")) && !/\|(null|undefined)$/.test(String(o.pt)) ? String(o.pt) : ""; r.raw = String(o.data || o.date || "").slice(0, 16); r.tip = o.tip; r.ref = o.ref || null; }
       return r;
     }).filter(Boolean);
   }
@@ -186,6 +186,14 @@
     if (src.startsWith("cat:")) {
       const [name, kw] = nameKw(src.slice(4));
       return inM.filter(o => o.type === "exp" && o.cat.toLowerCase().includes(name) && hasKw(o, kw)).reduce((a, o) => a + o.s, 0);
+    }
+    // «salary»: зарплата, заработанная в ПРЕДЫДУЩЕМ месяце (работаем в ноябре — живём на эти деньги в декабре).
+    // Берутся выплаты из «Учёта» (ref.salary с месяцем начисления); без ref — по месяцу даты, как обычный доход «Зарплата».
+    if (src === "salary") {
+      const [yy, mm] = ym.split("-").map(Number), d0 = new Date(yy, mm - 2, 1);
+      const prev = d0.getFullYear() + "-" + String(d0.getMonth() + 1).padStart(2, "0");
+      return OPS.filter(o => o.type === "inc" && !o.pt && (o.ref && o.ref.t === "salary" ? o.ref.ym === prev : String(o.cat || "").includes("Зарплата") && o.date.startsWith(ym)))
+        .reduce((a, o) => a + o.s, 0);
     }
     if (src.startsWith("inc:")) {
       const [name, kw] = nameKw(src.slice(4));
