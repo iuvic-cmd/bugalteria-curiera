@@ -272,7 +272,7 @@ function newD(){const NEWP="➕ Новый человек…",people=[...new Set
     FinanceAPI.debtNew({borrowed:v.t==="Я взял в долг",person:kk,wallet:v.w,amount:v.s,note:v.n});load()});
   const st=()=>{$("m_kn").style.display=$("m_k").value===NEWP?"block":"none"};$("m_k").onchange=st;st()}
 function payD(id){const d=S.dolgi.find(x=>x.id===id),w=W().filter(x=>cur(x)===dv(d));if(!w.length)return toast("Нет кошелька в этой валюте");
-  mini("Погашение: "+esc(d.kto),[["w","Кошелёк",w],["s","Сумма (макс. "+fmt(d.ostatok)+")",null,d.ostatok,1]],v=>{FinanceAPI.debtPay({debtId:id,wallet:v.w,amount:v.s});load()})}
+  mini("Погашение: "+esc(d.kto),[["w","Кошелёк",w],["s","Сумма (макс. "+fmt(d.ostatok)+")",null,d.ostatok,1],["pm","В план месяца",pmOpts().map(x=>x[1]),pmOpts()[0][1]]],v=>{FinanceAPI.debtPay({debtId:id,wallet:v.w,amount:v.s,pm:pmVal(v.pm)});load()})}
 
 /* ---- цели ---- */
 // Кошелёк цели: на нём лежат деньги фонда. Прогресс = баланс этого кошелька (+ старый остаток цели, если он был).
