@@ -36,8 +36,19 @@
         return "{" + Object.keys(v).map(k => py(k) + ":" + py(v[k])).join(",") + "}";
     }
 
+    // Что не нужно хранить в файле копии (приложение восстановит само):
+    //  • пустые автоматические дни графика (generated:true без заказов и заметки) — «Учёт» пересоздаёт их по графику смены;
+    //  • scooter_undo — временный стек отмены.
+    const AUTO = { help: 1, short: 1, work: 1, weekend: 1 };
+    const slim = (name, v) => {
+        if (name === "days" && v && typeof v === "object")
+            return Object.fromEntries(Object.entries(v).filter(([, r]) => !(r && r.generated === true && AUTO[r.type] && !r.night && !r.ap && !r.total && !r.note)));
+        return v;
+    };
+
     function build(fmt) {
-        const data = collect(), names = Object.keys(data).sort();
+        const data = collect(), names = Object.keys(data).filter(k => k !== "scooter_undo").sort();
+        names.forEach(k => { data[k] = slim(k, data[k]); });
         if (fmt === "json") {
             const o = {};
             names.forEach(k => o[PREFIX + k] = data[k]);
