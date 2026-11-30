@@ -363,12 +363,12 @@
     if (!Backup.ensureSnapshot()) return;
 
     let keysToRemove = [];
-    if (section === "days") keysToRemove = ["days", "orders_log", "salary_closed"];
+    if (section === "days") keysToRemove = ["days", "orders_log", "salary_closed", "salary_pc"];
     else if (section === "fin") keysToRemove = [
       "wallets", "ops", "categories",
       "traty", "dohody", "byudzhety", "celi", "dolgi", "regulyarnye", "kredity", "kartki",
       "valyuty", "kursy", "lombard", "lombard_info", "aktivy", "arhiv",
-      "debts", "goals", "budget_cfg", "budgets_m"
+      "debts", "goals", "budget_cfg", "budgets_m", "salary_pc"
     ];
     else if (section === "cash") keysToRemove = ["scooter", "scooter_fuel", "mileage_log", "comp_oil", "comp_air_filter", "comp_belt", "comp_brakes", "scooter_expenses",
       "official_tech", "official_tax", "official_insurance", "scooter_undo"];
