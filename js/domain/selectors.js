@@ -33,22 +33,56 @@
     const isIncome = o => !!o && o.kind === "income" && !String(o.cat || "").includes("Зарплата");
     const ops = () => State.getOps().map(normOp).filter(Boolean);
 
-    // Зарплата за месяц: начислено (по дням), получено (операции «Доход» с ref salary), остаток
+    // Зарплата за месяц. Платят дважды: период 1 = дни 1–15, период 2 = 16-е – конец месяца.
+    // Сначала приходит карта, потом наличные; налог = недостающая разница (начислено − получено), когда период закрыт.
+    // Получение = операция «Доход» с ref {t:"salary", ym, p, kind:"card"|"cash"}; старые записи без p распределяются по периодам по порядку.
     const salaryReceipts = ym => State.getOps()
         .filter(o => o.tip === "Доход" && o.ref && o.ref.t === "salary" && o.ref.ym === ym)
         .sort((a, b) => String(b.data).localeCompare(String(a.data)));
+    const r2n = x => Math.round(x * 100) / 100;
+    const pcKey = (ym, p) => ym + "-" + p;
+    const salaryPeriodsClosed = () => AppStorage.get("salary_pc", {}) || {};
     function salary(ym) {
-        const days = State.getDays() || {};
-        const accrued = sumBy(Object.keys(days).filter(k => k.startsWith(ym)), k => num(days[k].total));
-        const received = sumBy(salaryReceipts(ym), o => num(o.summa));
-        // «Закрытый» месяц считается полученным целиком (для старых месяцев, когда деньги получили раньше)
-        const closed = !!((AppStorage.get("salary_closed", {}) || {})[ym]);
-        return { accrued, received, closed, due: closed ? 0 : Math.max(0, Math.round((accrued - received) * 100) / 100) };
+        const days = State.getDays() || {}, dim = UI.date.daysIn(ym), today = UI.date.local();
+        const acc = [0, 0, 0];
+        Object.keys(days).filter(k => k.startsWith(ym)).forEach(k => { acc[+k.slice(8, 10) <= 15 ? 1 : 2] += num(days[k].total); });
+        const rec = salaryReceipts(ym), tagged = [0, 0, 0], card = [0, 0, 0], cash = [0, 0, 0];
+        let legacy = 0;
+        rec.forEach(o => {
+            const p = +(o.ref && o.ref.p), s = num(o.summa);
+            if (p === 1 || p === 2) {
+                tagged[p] += s;
+                if (o.ref.kind === "card") card[p] += s; else if (o.ref.kind === "cash") cash[p] += s;
+            } else legacy += s;
+        });
+        // Старые получения без периода: сначала закрывают 1-й период, остаток идёт на 2-й
+        const lg = [0, 0, 0], need1 = Math.max(0, acc[1] - tagged[1]);
+        lg[1] = Math.min(legacy, need1); lg[2] = legacy - lg[1];
+        const monthClosed = !!((AppStorage.get("salary_closed", {}) || {})[ym]), pc = salaryPeriodsClosed();
+        const periods = [1, 2].map(p => {
+            const accrued = r2n(acc[p]), received = r2n(tagged[p] + lg[p]);
+            const closedMark = !!pc[pcKey(ym, p)], closed = closedMark || monthClosed;
+            const to = p === 1 ? 15 : dim, end = ym + "-" + String(to).padStart(2, "0");
+            return {
+                p, from: p === 1 ? 1 : 16, to, accrued, received, card: r2n(card[p]), cash: r2n(cash[p]),
+                closed, closedMark, ended: today > end,
+                tax: closedMark ? Math.max(0, r2n(accrued - received)) : 0,   // удержано: то, что не досчитались при закрытии периода
+                due: closed ? 0 : Math.max(0, r2n(accrued - received))
+            };
+        });
+        const sum = f => r2n(periods.reduce((t, x) => t + f(x), 0));
+        return { accrued: sum(x => x.accrued), received: sum(x => x.received), closed: monthClosed, due: sum(x => x.due), tax: sum(x => x.tax), periods };
     }
     function setSalaryClosed(ym, v) {
         const m = AppStorage.get("salary_closed", {}) || {};
         if (v) m[ym] = true; else delete m[ym];
         AppStorage.set("salary_closed", m);
+    }
+    // Закрыть период (остаток до начисленного считается налогом) или открыть снова
+    function setSalaryPeriodClosed(ym, p, v) {
+        const m = salaryPeriodsClosed(), k = pcKey(ym, p);
+        if (v) m[k] = true; else delete m[k];
+        AppStorage.set("salary_pc", m);
     }
 
     // Всё за месяц ym ("ГГГГ-ММ")
@@ -80,7 +114,7 @@
             ym, dayKeys, salary: sal, totalOrders: orders, workDays, nightSum: night, apSum: ap,
             expenseOps, incomeOps, expenses, income, net: sal + income - expenses,
             fuels, fuelCost, maintCost, washCost, serviceCost: maintCost - washCost,
-            salaryReceived: sr.received, salaryDue: sr.due
+            salaryReceived: sr.received, salaryDue: sr.due, salaryTax: sr.tax
         };
     }
 
@@ -488,6 +522,6 @@
       cats, noLimit, totalSpent, varLeft, perDay: daysLeft > 0 ? varLeft / daysLeft : 0, suggest, histN: hist.length };
   }
 
-  global.Calc = { normOp, ops, isExpense, isIncome, salary, setSalaryClosed, salaryReceipts, month, kmDeltas, scooter, scItems, lombard,
+  global.Calc = { normOp, ops, isExpense, isIncome, salary, setSalaryClosed, setSalaryPeriodClosed, salaryReceipts, month, kmDeltas, scooter, scItems, lombard,
         planOps, autoFact, planSummary, finWanted, scWanted, paymentsDue, budget, budgetCfg, budgetLimits, budgetNotes, budgetExists, budgetMonths };
 })(window);
