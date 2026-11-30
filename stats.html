@@ -130,6 +130,7 @@
       <div class="stat-item blue wide"><span class="stat-label">Чистый доход</span><span class="stat-val" id="statNet">0</span></div>
       <div class="stat-item"><span class="stat-label">💵 Зарплата получена</span><span class="stat-val" id="statSalRecv">0</span></div>
       <div class="stat-item orange"><span class="stat-label">⏳ К получению</span><span class="stat-val" id="statSalDue">0</span></div>
+      <div class="stat-item red wide"><span class="stat-label">🧾 Налог удержан с зарплаты</span><span class="stat-val" id="statSalTax">0</span></div>
     </div>
     <div class="note" id="statNote"></div>
   </div>
@@ -405,6 +406,7 @@
     setText("statNet", fmt(net));
     setText("statSalRecv", fmt(M.salaryReceived));
     setText("statSalDue", fmt(M.salaryDue));
+    setText("statSalTax", fmt(M.salaryTax));
     const firstEver = State.getOps().map(o => String(o.data || o.date || "").slice(0, 10)).filter(Boolean).sort()[0] || "";
     let note = "";
     if (firstEver) {
