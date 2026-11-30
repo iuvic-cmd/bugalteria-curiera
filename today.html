@@ -169,9 +169,9 @@ function render() {
   // 2. Зарплата
   const rows = [prevYm(ym), ym].map(m => {
     const s = Calc.salary(m);
-    const per = s.periods.filter(x => x.accrued > 0 || x.received > 0).map(x => `${x.from}–${x.to}: ${x.closed ? "✅" : x.due > 0 ? "ещё " + fmt(x.due) : "✅"}`).join(" · ");
+    const per = s.periods.filter(x => x.accrued > 0 || x.received > 0).map(x => `${x.from}–${x.to}: ${x.closed ? "✅" : x.due > 0 ? (m === ym ? fmt(x.accrued) : "ещё " + fmt(x.due)) : "✅"}`).join(" · ");
     return s.accrued > 0 || s.received > 0
-      ? row("index.html", ruMonth(m), `начислено ${fmt(s.accrued)} · получено ${fmt(s.received)}${s.tax > 0 ? " · налог " + fmt(s.tax) : ""}${s.closed ? " · закрыт" : ""}${per ? "<br>" + per : ""}`, s.due > 0 ? `<span class="bad">ещё ${fmt(s.due)}</span>` : `<span class="ok">✅</span>`) : "";
+      ? row("index.html", ruMonth(m), `начислено ${fmt(s.accrued)} · получено ${fmt(s.received)}${s.tax > 0 ? " · налог " + fmt(s.tax) : ""}${s.closed ? " · закрыт" : ""}${per ? "<br>" + per : ""}`, s.due > 0 ? (m === ym ? `<span style="color:var(--text-dim)">выплата в след. месяце</span>` : `<span class="bad">ещё ${fmt(s.due)}</span>`) : `<span class="ok">✅</span>`) : "";
   }).join("");
   $("cSalary").innerHTML = `<h2>Зарплата <a href="index.html">Получить →</a></h2>` + (rows || `<div class="empty">Начислений пока нет</div>`);
 
