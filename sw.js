@@ -1,4 +1,4 @@
-const CACHE_NAME = 'uchot-v17';
+const CACHE_NAME = 'uchot-v18';
 const ASSETS = [
   './',
   './index.html',
