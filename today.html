@@ -169,7 +169,7 @@ function render() {
   // 2. Зарплата
   const rows = [prevYm(ym), ym].map(m => {
     const s = Calc.salary(m);
-    const per = s.periods.filter(x => x.accrued > 0 || x.received > 0).map(x => `${x.from}–${x.to}: ${x.closed ? "✅" : x.due > 0 ? (m === ym ? fmt(x.accrued) : "ещё " + fmt(x.due)) : "✅"}`).join(" · ");
+    const per = s.periods.filter(x => x.accrued > 0 || x.received > 0).map(x => `${x.from}–${x.to}: ${x.closed || x.due <= 0 ? "✅ получено" : m === ym || !x.ended ? "🕒 идёт" : "⏳ ждём выплату"}`).join(" · ");
     return s.accrued > 0 || s.received > 0
       ? row("index.html", ruMonth(m), `начислено ${fmt(s.accrued)} · получено ${fmt(s.received)}${s.tax > 0 ? " · налог " + fmt(s.tax) : ""}${s.closed ? " · закрыт" : ""}${per ? "<br>" + per : ""}`, s.due > 0 ? (m === ym ? `<span style="color:var(--text-dim)">выплата в след. месяце</span>` : `<span class="bad">ещё ${fmt(s.due)}</span>`) : `<span class="ok">✅</span>`) : "";
   }).join("");
@@ -216,7 +216,7 @@ function render() {
   $("cPlan").innerHTML = `<h2>План месяца <a href="plan.html">План →</a></h2>
     <div class="row" style="border:0;padding-top:0">${head}</div>
     <div class="bar"><i style="width:${pct}%"></i></div>
-    <div class="sub" style="margin:0 0 6px">Факт ${fmt(P.fact)} из ${fmt(P.plan)} лей (${diffTxt}) · не закрыто: ${P.open.length} из ${P.count}</div>` +
+    <div class="sub" style="margin:0 0 6px">Факт ${fmt(P.fact)} из ${fmt(P.plan)} лей${Math.round(-diff) === Math.round(P.left) ? "" : " (" + diffTxt + ")"} · не закрыто: ${P.open.length} из ${P.count}</div>` +
     open.map(t => row("plan.html", esc(t.title), "", t.left > 0 ? fmt(t.left) + " лей" : "—")).join("");
 }
 
