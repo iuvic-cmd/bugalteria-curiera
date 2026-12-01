@@ -354,7 +354,8 @@
         const OPS = planOps();
         let plan = 0, fact = 0, covered = 0, count = 0;
         const open = [];
-        pl.sections.forEach(sec => sec.tasks.forEach(t => {
+        // Блоки доходов (income:true) в расходы плана не входят — так же считает страница «План»
+        pl.sections.filter(sec => !sec.income).forEach(sec => sec.tasks.forEach(t => {
             const linked = OPS.some(o => o.pt === ym + "|" + t.id), auto = isAuto(t) || linked, p = pnum(t.plan), f = auto ? Math.round(autoFact(t.src, ym, OPS, t.id)) : pnum(t.fact);
             const done = !!(t.done || (auto && p > 0 && f >= p));
             plan += p; fact += f; count++;
