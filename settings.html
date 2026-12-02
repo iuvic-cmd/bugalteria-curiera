@@ -3,6 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Учёт">
+<meta name="theme-color" content="#007aff">
   <title>⚙ Настройки</title>
   <link rel="stylesheet" href="css/theme.css">
   <link rel="stylesheet" href="css/components.css">
@@ -85,8 +93,7 @@
       <button data-fmt="py" onclick="setFmt('py')">🐍 Текст<br>(Python)</button>
       <button data-fmt="json" onclick="setFmt('json')">{ }<br>JSON</button>
     </div>
-    <button class="btn-blue" onclick="shareExport()">📤 Отправить копию (Поделиться)</button>
-    <button class="btn-save" style="background: var(--accent);" onclick="downloadExport()">💾 Скачать файл</button>
+    <button class="btn-blue" onclick="downloadExport()">💾 Скачать файл</button>
     <button class="btn-save" onclick="copyExport()">📋 Скопировать в буфер</button>
     <button class="btn-save" style="background: var(--text-dim);" onclick="showExport()">👁 Показать текст</button>
     <textarea id="exportBox" readonly style="display:none" placeholder="Здесь появится копия данных"></textarea>
@@ -96,7 +103,7 @@
   <!-- Импорт -->
   <div class="card">
     <h3>📥 Импорт данных</h3>
-    <p class="hint">Вставьте текст копии (Python-формат, JSON или старая копия из «Финансов») или выберите файл. Формат определяется сам. Существующие данные с теми же ключами будут заменены. Перед импортом автоматически делается снимок.</p>
+    <p class="hint">Вставьте текст копии (Python-формат, JSON или старая копия из «Финансов») или выберите файл. Формат определяется сам. Существующие данные с теми же ключами будут заменены. Перед импортом автоматически делается снимок, а если записать данные не получится (например, не хватит места), всё остаётся как было.</p>
     <textarea id="importBox" placeholder="Вставь копию данных сюда"></textarea>
     <button class="btn-save" onclick="importFromText()">📥 Импортировать</button>
 
@@ -107,32 +114,16 @@
 
   <!-- Откат -->
   <div class="card">
-    <h3>↩ Снимок для отката</h3>
+    <h3>↩ Снимки для отката</h3>
     <p class="hint" id="snapInfo"></p>
-    <button class="btn-blue" id="snapBtn" onclick="restoreSnap()">↩ Вернуть данные из снимка</button>
-    <p class="hint" style="margin: 10px 0 0;">Снимок создаётся автоматически перед импортом и сбросом. Повторное нажатие вернёт всё обратно: снимок и текущие данные меняются местами.</p>
-  </div>
-
-  <!-- Автокопии -->
-  <div class="card">
-    <h3>🛟 Автокопии на телефоне</h3>
-    <p class="hint">Приложение само хранит вторую копию данных (раз в пару минут после изменений и при закрытии) в отдельном хранилище браузера. Если браузер очистит основную память, при следующем запуске оно предложит восстановить данные. Это не заменяет файл: сохраняйте его ещё в iCloud или отправляйте себе кнопкой «Отправить копию».</p>
-    <div id="mirrorList"></div>
-    <button class="btn-blue" onclick="saveMirrorNow()">💾 Сохранить автокопию сейчас</button>
-  </div>
-
-  <!-- Проверка данных -->
-  <div class="card">
-    <h3>🩺 Проверка данных</h3>
-    <p class="hint">Сверяет балансы кошельков с журналом операций, суммы дней с тарифом, долги, карты и кредиты. Без вашего подтверждения ничего не меняет.</p>
-    <button class="btn-blue" onclick="runCheck()">🔍 Проверить сейчас</button>
-    <div id="checkOut" style="margin-top:10px"></div>
+    <div id="snapList"></div>
+    <p class="hint" style="margin: 10px 0 0;">Перед импортом, сбросом и откатом автоматически сохраняется снимок. Хранятся три последних. Откат сам делает снимок текущих данных, поэтому его можно отменить.</p>
   </div>
 
   <!-- Сброс -->
   <div class="card" style="border-color: var(--red);">
     <h3 style="color: var(--red);">⚠️ Сброс данных</h3>
-    <p class="hint">Выбери, что удалить. Действие необратимо. Сначала сделай экспорт.</p>
+    <p class="hint">Выбери, что удалить. Перед сбросом сохраняется снимок (его можно вернуть ниже), но надёжнее сначала сделать экспорт.</p>
     <div class="btn-grid">
       <button class="btn-sm-reset" style="background: var(--orange);" onclick="resetSection('days')">📦 Дни и учёт</button>
       <button class="btn-sm-reset" style="background: var(--accent);" onclick="resetSection('fin')">💼 Финансы</button>
@@ -167,9 +158,6 @@
 <script src="js/domain/migrate.js"></script>
 <script>Schema.run();</script>
 <script src="js/domain/tariff.js"></script>
-<script src="js/domain/selectors.js"></script>
-<script src="js/domain/finance-api.js"></script>
-<script src="js/domain/integrity.js"></script>
 <script>
   Theme.init();
   const PREFIX = "uchot.v2.";
@@ -230,8 +218,110 @@
   }
   refreshFmt();
 
-  // Разбор копии (Python-текст, JSON, старый формат «Финансов») — в backup.js
-  const parseBackup = t => Backup.parse(t);
+  // Литерал Python -> JSON (для импорта)
+  function decodePyStr(v) {
+    return v.replace(/\\([\s\S])/g, (m, c) => ({ n: "\n", t: "\t", r: "\r" })[c] || c);
+  }
+  function pyToJson(s) {
+    let o = "", seg = "", i = 0;
+    const flush = () => {
+      o += seg.replace(/\bTrue\b/g, "true").replace(/\bFalse\b/g, "false").replace(/\bNone\b/g, "null").replace(/,(\s*[}\]])/g, "$1");
+      seg = "";
+    };
+    while (i < s.length) {
+      const c = s[i];
+      if (c === "'" || c === '"') {
+        flush();
+        let j = i + 1, v = "";
+        while (j < s.length && s[j] !== c) {
+          if (s[j] === "\\" && j + 1 < s.length) { v += s[j] + s[j + 1]; j += 2; } else v += s[j++];
+        }
+        o += JSON.stringify(decodePyStr(v));
+        i = j + 1;
+      } else { seg += c; i++; }
+    }
+    flush();
+    return o;
+  }
+
+  const buildExport = () => Backup.build(exportFmt);
+
+  function setExportStatus(msg) { document.getElementById("exportStatus").textContent = msg; }
+
+  function downloadExport() {
+    const { text, count, ext, mime } = buildExport();
+    if (!count) return Notify.error("Нет данных для экспорта");
+    try {
+      const blob = new Blob([text], { type: mime + ";charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `uchot-backup-${UI.date.local()}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      Backup.mark();
+      setExportStatus(`Файл создан. Ключей: ${count}. Если загрузка не началась — используй «Скопировать».`);
+    } catch (e) {
+      Notify.error("Не удалось создать файл: " + e.message);
+    }
+  }
+
+  function showExport() {
+    const { text, count } = buildExport();
+    const box = document.getElementById("exportBox");
+    box.value = text;
+    box.style.display = "block";
+    setExportStatus(`Ключей: ${count}`);
+  }
+
+  function copyExport() {
+    const { text, count } = buildExport();
+    if (!count) return Notify.error("Нет данных для экспорта");
+    const box = document.getElementById("exportBox");
+    box.value = text;
+    box.style.display = "block";
+    const fallback = () => { box.select(); box.setSelectionRange(0, text.length); setExportStatus("Выдели текст и скопируй вручную."); };
+    try {
+      navigator.clipboard.writeText(text).then(
+        () => { Backup.mark(); Notify.show("✅ Скопировано"); setExportStatus(`Ключей: ${count}`); },
+        fallback
+      );
+    } catch (e) { fallback(); }
+  }
+
+  // Копии из «Финансов» старого формата (блок «# >>> ДАННЫЕ НАЧАЛО») используют другие имена ключей
+  const LEGACY_NAMES = { kohelki: "wallets", istorija: "ops" };
+  function fromLegacy(data) {
+    const g = n => data[PREFIX + n], out = {};
+    Object.keys(data).forEach(k => {
+      const n = k.slice(PREFIX.length);
+      if (n === "kat_trat" || n === "kat_dohodov") return;
+      out[PREFIX + (LEGACY_NAMES[n] || n)] = data[k];
+    });
+    if (g("kat_trat") || g("kat_dohodov")) out[PREFIX + "categories"] = { expense: g("kat_trat") || [], income: g("kat_dohodov") || [] };
+    return out;
+  }
+
+  // Разбор копии: JSON ({"uchot.v2.ключ": ...}) или текст Python (ключ = значение)
+  function parseBackup(text) {
+    const t = text.trim();
+    const legacy = t.includes("# >>> ДАННЫЕ НАЧАЛО");
+    const data = {}, failed = [];
+    if (t.startsWith("{")) {
+      const obj = JSON.parse(t);
+      for (const k in obj) if (k.startsWith(PREFIX)) data[k] = obj[k];
+      return { data, failed, legacy: false };
+    }
+    t.split(/\r?\n/).forEach(line => {
+      const m = line.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);
+      if (!m) return;
+      try { data[PREFIX + m[1]] = JSON.parse(pyToJson(m[2].trim())); }
+      catch (e) { failed.push(m[1]); }
+    });
+    return { data: legacy ? fromLegacy(data) : data, failed, legacy };
+  }
 
   function importFromText() {
     const text = document.getElementById("importBox").value.trim();
@@ -242,18 +332,18 @@
       if (!keys.length) return Notify.error("В данных нет ключей приложения");
       if (!confirm(`Заменить текущие данные? Будет записано ключей: ${keys.length}.`)) return;
       if (!Backup.ensureSnapshot()) return;
-      // «Заменить»: сначала убираем ключи приложения, которых нет в копии (кроме снимка).
+      // «Заменить»: ключи, которых нет в копии, удаляются, но только после успешной записи новых.
       // Копия «Финансов» старого формата содержит только часть данных — её дописываем поверх.
-      if (!legacy) {
-        AppStorage.keys().forEach(n => { if (!/^(snap_|backup_)/.test(n) && !((PREFIX + n) in data)) AppStorage.remove(n); });
-      }
-      keys.forEach(k => localStorage.setItem(k, JSON.stringify(data[k])));
+      // При любой ошибке (например, нет места) applyData откатывает запись, и данные остаются прежними.
+      const named = {};
+      keys.forEach(k => { named[k.slice(PREFIX.length)] = data[k]; });
+      Backup.applyData(named, !legacy);
       const warn = failed.length ? ` Не разобрано: ${failed.join(", ")}.` : "";
       document.getElementById("importStatus").textContent = `Импортировано ключей: ${keys.length}.${warn}`;
       Notify.show(`✅ Импортировано ключей: ${keys.length}. Перезагрузка...`);
       setTimeout(() => location.reload(), failed.length ? 3500 : 1000);
     } catch (e) {
-      Notify.error("Ошибка разбора: " + e.message);
+      Notify.error("Импорт не выполнен: " + e.message);
     }
   }
 
@@ -277,108 +367,56 @@
       plan: "План (месяцы, автозадачи, настройки плана)",
       settings: "Настройки смен, подмоги, тариф, PIN"
     };
-    if (!confirm(`Удалить раздел «${names[section]}»? Это необратимо.`)) return;
+    if (!confirm(`Удалить раздел «${names[section]}»? Перед удалением сохранится снимок для отката.`)) return;
     if (!Backup.ensureSnapshot()) return;
 
     let keysToRemove = [];
-    if (section === "days") keysToRemove = ["days", "orders_log", "salary_closed", "salary_pc"];
+    if (section === "days") keysToRemove = ["days", "orders_log", "salary_closed"];
     else if (section === "fin") keysToRemove = [
       "wallets", "ops", "categories",
       "traty", "dohody", "byudzhety", "celi", "dolgi", "regulyarnye", "kredity", "kartki",
       "valyuty", "kursy", "lombard", "lombard_info", "aktivy", "arhiv",
-      "debts", "goals", "budget_cfg", "budgets_m", "salary_pc", "integrity_base", "integrity_last"
+      "debts", "goals", "budget_cfg", "budgets_m"
     ];
     else if (section === "cash") keysToRemove = ["scooter", "scooter_fuel", "mileage_log", "comp_oil", "comp_air_filter", "comp_belt", "comp_brakes", "scooter_expenses",
       "official_tech", "official_tax", "official_insurance", "scooter_undo"];
     else if (section === "plan") keysToRemove = ["plans", "plan", "plan_archive", "plan_cfg", "plan_auto_off"];
     else if (section === "settings") keysToRemove = ["shift", "help", "roster", "tariff", "pin", "pin_on"];
 
-    keysToRemove.forEach(k => AppStorage.remove(k));
+    Backup.reset(keysToRemove);
     Notify.show(`✅ Раздел «${names[section]}» удален`);
     setTimeout(() => location.reload(), 800);
   }
 
   function resetAllData() {
-    if (!confirm("ВНИМАНИЕ! Удалить ВСЕ данные приложения?")) return;
+    const word = prompt("Удалить ВСЕ данные приложения? Снимок для отката сохранится.\nДля подтверждения введите слово: УДАЛИТЬ");
+    if (word === null) return;
+    if (word.trim().toUpperCase() !== "УДАЛИТЬ") return Notify.error("Слово введено неверно, ничего не удалено");
     if (!Backup.ensureSnapshot()) return;
-    Object.keys(localStorage).forEach(key => {
-      if (key.startsWith(PREFIX) && !key.startsWith(PREFIX + "snap_")) localStorage.removeItem(key);
-    });
-    // Сбросили намеренно: автокопия не должна «воскрешать» данные при следующем запуске
-    Backup.markReset().then(() => { alert("Данные удалены. Перезагрузка."); location.reload(); });
+    Backup.reset(null);
+    Notify.show("✅ Данные удалены. Перезагрузка...");
+    setTimeout(() => location.reload(), 800);
   }
 
-  // --- Снимок для отката ---
+  // --- Снимки для отката ---
   function refreshSnap() {
-    const i = Backup.snapshotInfo(), el = document.getElementById("snapInfo"), b = document.getElementById("snapBtn");
-    if (!i) { el.textContent = "Снимка пока нет."; b.disabled = true; b.style.opacity = 0.5; return; }
-    el.textContent = `Снимок от ${new Date(i.at).toLocaleString("ru-RU")}, ключей: ${i.count}.`;
-    b.disabled = false; b.style.opacity = 1;
+    const list = Backup.snapshotList(), info = document.getElementById("snapInfo"), box = document.getElementById("snapList");
+    info.textContent = list.length ? `Сохранено снимков: ${list.length} из 3.` : "Снимков пока нет.";
+    box.innerHTML = list.map(i =>
+      `<button class="btn-blue" style="margin-bottom:8px" onclick="restoreSnap(${i.slot})">↩ ${UI.esc(new Date(i.at).toLocaleString("ru-RU"))} · ключей: ${i.count}</button>`
+    ).join("");
   }
-  function restoreSnap() {
-    const i = Backup.snapshotInfo();
+  function restoreSnap(slot) {
+    const i = Backup.snapshotList().find(s => s.slot === slot);
     if (!i) return Notify.error("Снимка нет");
-    if (!confirm(`Вернуть данные из снимка от ${new Date(i.at).toLocaleString("ru-RU")}? Текущие данные заменятся, но их можно вернуть повторным нажатием.`)) return;
+    if (!confirm(`Вернуть данные из снимка от ${new Date(i.at).toLocaleString("ru-RU")}? Текущие данные заменятся, но перед этим сохранится новый снимок.`)) return;
     try {
-      const n = Backup.restoreSnapshot();
+      const n = Backup.restoreSnapshot(slot);
       Notify.show(`✅ Возвращено ключей: ${n}. Перезагрузка...`);
       setTimeout(() => location.reload(), 1000);
     } catch (e) { Notify.error(e.message); }
   }
   refreshSnap();
-
-
-  // --- Отправить копию ---
-  async function shareExport() {
-    try {
-      const r = await Backup.share(exportFmt);
-      if (r.cancelled) return;
-      setExportStatus(r.shared ? `Копия отправлена. Ключей: ${r.count}.` : `Меню «Поделиться» недоступно, файл скачан. Ключей: ${r.count}.`);
-      Notify.show(r.shared ? "✅ Копия отправлена" : "✅ Файл скачан");
-    } catch (e) { Notify.error("Не удалось: " + e.message); }
-  }
-
-  // --- Автокопии ---
-  async function refreshMirror() {
-    const el = document.getElementById("mirrorList"), list = await Backup.mirrorList();
-    el.innerHTML = list.length ? list.map(x => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px">
-        <span>${x.key === "latest" ? "🕒 Последняя" : "📅 " + x.key.slice(2).split("-").reverse().join(".")}<br><span class="hint" style="margin:0">${new Date(x.at).toLocaleString("ru-RU")} · ключей: ${x.count}</span></span>
-        <button class="btn-sm-reset" style="background:var(--accent);flex:0 0 auto" data-k="${UI.esc(x.key)}" onclick="restoreMirrorBtn(this.dataset.k)">♻ Вернуть</button></div>`).join("")
-      : `<p class="hint">Автокопий пока нет. Они появятся после первых изменений данных.</p>`;
-  }
-  async function saveMirrorNow() {
-    const ok = await Backup.autoSave();
-    Notify.show(ok ? "✅ Автокопия сохранена" : "Данные не менялись или копия уже свежая");
-    refreshMirror();
-  }
-  async function restoreMirrorBtn(key) {
-    if (!confirm("Вернуть данные из этой автокопии? Текущие данные заменятся (перед этим сделается снимок для отката).")) return;
-    try { const n = await Backup.restoreMirror(key); Notify.show(`✅ Возвращено ключей: ${n}. Перезагрузка...`); setTimeout(() => location.reload(), 1000); }
-    catch (e) { Notify.error(e.message); }
-  }
-  refreshMirror();
-
-  // --- Проверка данных ---
-  const FIX_TEXT = {
-    base: ["Принять остатки как исходные", "Балансы кошельков не изменятся: расхождение перестанет считаться ошибкой, дальше проверка ловит только новые. Делайте это, только если остатки в приложении верны."],
-    accum: ["Пересчитать итоги", "Служебные итоги по категориям будут пересчитаны по журналу."],
-    reopen: ["Открыть периоды", "Закрытые периоды зарплаты без получений будут открыты снова."]
-  };
-  function runCheck() {
-    const r = Integrity.check(), el = document.getElementById("checkOut");
-    const icon = { error: "🔴", warn: "🟡", info: "🔵" };
-    el.innerHTML = `<div class="hint" style="margin-bottom:8px">Проверено: операций ${r.stats.ops}, кошельков ${r.stats.wallets}, дней ${r.stats.days}.</div>` +
-      (r.issues.length ? r.issues.map((i, n) => `<div style="padding:10px 0;border-top:1px solid var(--border);font-size:14px;line-height:1.45">${icon[i.level]} <b>${UI.esc(i.title)}</b><div class="hint" style="margin:2px 0 6px">${UI.esc(i.detail)}</div>${i.fix ? `<button class="btn-sm-reset" style="background:var(--accent)" data-fix="${i.fix}" onclick="applyFix(this.dataset.fix)">🛠 ${FIX_TEXT[i.fix][0]}</button>` : ""}</div>`).join("")
-        : `<div style="padding:10px 0">✅ <b>Всё сходится.</b> Расхождений не найдено.</div>`);
-    AppStorage.set("integrity_last", { day: UI.date.local(), at: r.at, errors: r.errors, warns: r.warns });
-  }
-  function applyFix(code) {
-    const t = FIX_TEXT[code];
-    if (!t || !confirm(t[0] + "?\n\n" + t[1])) return;
-    if (!Backup.ensureSnapshot()) return;
-    try { const n = Integrity.fix(code); Notify.show("✅ Готово (" + n + ")"); } catch (e) { Notify.error(e.message); }
-    runCheck();
-  }
 
   // Инициализация тарифа
   const rates = Tariff.getForDate(UI.date.local());
