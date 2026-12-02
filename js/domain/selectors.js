@@ -33,56 +33,22 @@
     const isIncome = o => !!o && o.kind === "income" && !String(o.cat || "").includes("Зарплата");
     const ops = () => State.getOps().map(normOp).filter(Boolean);
 
-    // Зарплата за месяц. Платят дважды: период 1 = дни 1–15, период 2 = 16-е – конец месяца.
-    // Сначала приходит карта, потом наличные; налог = недостающая разница (начислено − получено), когда период закрыт.
-    // Получение = операция «Доход» с ref {t:"salary", ym, p, kind:"card"|"cash"}; старые записи без p распределяются по периодам по порядку.
+    // Зарплата за месяц: начислено (по дням), получено (операции «Доход» с ref salary), остаток
     const salaryReceipts = ym => State.getOps()
         .filter(o => o.tip === "Доход" && o.ref && o.ref.t === "salary" && o.ref.ym === ym)
         .sort((a, b) => String(b.data).localeCompare(String(a.data)));
-    const r2n = x => Math.round(x * 100) / 100;
-    const pcKey = (ym, p) => ym + "-" + p;
-    const salaryPeriodsClosed = () => AppStorage.get("salary_pc", {}) || {};
     function salary(ym) {
-        const days = State.getDays() || {}, dim = UI.date.daysIn(ym), today = UI.date.local();
-        const acc = [0, 0, 0];
-        Object.keys(days).filter(k => k.startsWith(ym)).forEach(k => { acc[+k.slice(8, 10) <= 15 ? 1 : 2] += num(days[k].total); });
-        const rec = salaryReceipts(ym), tagged = [0, 0, 0], card = [0, 0, 0], cash = [0, 0, 0];
-        let legacy = 0;
-        rec.forEach(o => {
-            const p = +(o.ref && o.ref.p), s = num(o.summa);
-            if (p === 1 || p === 2) {
-                tagged[p] += s;
-                if (o.ref.kind === "card") card[p] += s; else if (o.ref.kind === "cash") cash[p] += s;
-            } else legacy += s;
-        });
-        // Старые получения без периода: сначала закрывают 1-й период, остаток идёт на 2-й
-        const lg = [0, 0, 0], need1 = Math.max(0, acc[1] - tagged[1]);
-        lg[1] = Math.min(legacy, need1); lg[2] = legacy - lg[1];
-        const monthClosed = !!((AppStorage.get("salary_closed", {}) || {})[ym]), pc = salaryPeriodsClosed();
-        const periods = [1, 2].map(p => {
-            const accrued = r2n(acc[p]), received = r2n(tagged[p] + lg[p]);
-            const closedMark = !!pc[pcKey(ym, p)], closed = closedMark || monthClosed;
-            const to = p === 1 ? 15 : dim, end = ym + "-" + String(to).padStart(2, "0");
-            return {
-                p, from: p === 1 ? 1 : 16, to, accrued, received, card: r2n(card[p]), cash: r2n(cash[p]),
-                closed, closedMark, ended: today > end,
-                tax: closedMark ? Math.max(0, r2n(accrued - received)) : 0,   // удержано: то, что не досчитались при закрытии периода
-                due: closed ? 0 : Math.max(0, r2n(accrued - received))
-            };
-        });
-        const sum = f => r2n(periods.reduce((t, x) => t + f(x), 0));
-        return { accrued: sum(x => x.accrued), received: sum(x => x.received), closed: monthClosed, due: sum(x => x.due), tax: sum(x => x.tax), periods };
+        const days = State.getDays() || {};
+        const accrued = sumBy(Object.keys(days).filter(k => k.startsWith(ym)), k => num(days[k].total));
+        const received = sumBy(salaryReceipts(ym), o => num(o.summa));
+        // «Закрытый» месяц считается полученным целиком (для старых месяцев, когда деньги получили раньше)
+        const closed = !!((AppStorage.get("salary_closed", {}) || {})[ym]);
+        return { accrued, received, closed, due: closed ? 0 : Math.max(0, Math.round((accrued - received) * 100) / 100) };
     }
     function setSalaryClosed(ym, v) {
         const m = AppStorage.get("salary_closed", {}) || {};
         if (v) m[ym] = true; else delete m[ym];
         AppStorage.set("salary_closed", m);
-    }
-    // Закрыть период (остаток до начисленного считается налогом) или открыть снова
-    function setSalaryPeriodClosed(ym, p, v) {
-        const m = salaryPeriodsClosed(), k = pcKey(ym, p);
-        if (v) m[k] = true; else delete m[k];
-        AppStorage.set("salary_pc", m);
     }
 
     // Всё за месяц ym ("ГГГГ-ММ")
@@ -114,7 +80,7 @@
             ym, dayKeys, salary: sal, totalOrders: orders, workDays, nightSum: night, apSum: ap,
             expenseOps, incomeOps, expenses, income, net: sal + income - expenses,
             fuels, fuelCost, maintCost, washCost, serviceCost: maintCost - washCost,
-            salaryReceived: sr.received, salaryDue: sr.due, salaryTax: sr.tax
+            salaryReceived: sr.received, salaryDue: sr.due
         };
     }
 
@@ -167,81 +133,45 @@
 
   // ---- Факт из «Финансов» (поддерживает оба формата журнала) ----
   function planOps() {
-    const conv = o => {
-      const date = /^\d{4}-\d{2}$/.test(o.pm || "") ? o.pm + "-01" : normDate(o.data || o.date); // pm = «в план этого месяца»
+    return State.getOps().map(o => {
+      const date = normDate(o.data || o.date);
       if (o.tip) {
         const base = Math.abs(+(o.baz != null ? o.baz : o.summa) || 0), s = Math.abs(+o.summa || 0);
         if (o.tip === "Трата") return { date, type: "exp", cat: o.kat || "", note: o.zametka || "", s: base };
         if (o.tip === "Кредитка") {
           if (o.napr === "покупка") return { date, type: "exp", cat: o.kat || "", note: o.zametka || "", s };
-          if (o.napr === "платёж") return { date, type: "card", name: o.kat || "", s };
+          if (o.napr === "платёж") return { date, type: "card", name: o.kat || "", cid: o.cid, s };
           return null;
         }
-        if (o.tip === "Кредит" && o.napr === "платёж") return { date, type: "credit", name: o.kat || "", s };
+        if (o.tip === "Кредит" && o.napr === "платёж") return { date, type: "credit", name: o.kat || "", cid: o.cid, s };
         if (o.tip === "Ломбард" && o.napr === "платёж") return { date, type: "lombard", s };
         if (o.tip === "Долг" && o.napr === "вернул я") return { date, type: "debt", cat: o.kat || "", s };
-        if (o.tip === "Доход") return { date, type: "inc", cat: o.kat || "", note: o.zametka || "", s: base };
         return null;
       }
       return null;
-    };
-    // oid/pt/raw/tip — для привязки операций к задачам плана (pt = «ГГГГ-ММ|id задачи»)
-    return State.getOps().map(o => {
-      const r = conv(o);
-      if (r) { r.oid = o.id; r.pt = /^\d{4}-\d{2}\|.+$/.test(String(o.pt || "")) && !/\|(null|undefined)$/.test(String(o.pt)) ? String(o.pt) : ""; r.raw = String(o.data || o.date || "").slice(0, 16); r.tip = o.tip; r.ref = o.ref || null; r.hasPm = /^\d{4}-\d{2}$/.test(o.pm || ""); }
-      return r;
     }).filter(Boolean);
   }
-  // taskId (необязательно): если к задаче привязаны конкретные операции — факт = их сумма (в любом месяце даты);
-  // привязанные к задаче операции не попадают в расчёт других задач.
-  function autoFact(src, ym, OPS, taskId) {
-    src = src || "";
-    if (taskId != null) {
-      const key = ym + "|" + taskId, L = OPS.filter(o => o.pt === key);
-      if (L.length) return L.reduce((a, o) => a + o.s, 0);
-    }
-    const inM = OPS.filter(o => o.date.startsWith(ym) && !o.pt);
+  function autoFact(src, ym, OPS) {
+    const inM = OPS.filter(o => o.date.startsWith(ym));
     if (src === "lombard" || src === "credit" || src === "card") return inM.filter(o => o.type === src).reduce((a, o) => a + o.s, 0);
     if (src.startsWith("credit:") || src.startsWith("card:")) {
-      const tp = src.split(":")[0], name = src.slice(tp.length + 1).toLowerCase();
-      return inM.filter(o => o.type === tp && String(o.name || "").toLowerCase() === name).reduce((a, o) => a + o.s, 0);
+      const tp = src.split(":")[0], name = src.slice(tp.length + 1).trim().toLowerCase();
+      // Платёж ищем и по id карты/кредита, и по названию: после переименования старые платежи остаются в факте
+      const item = (AppStorage.get(tp === "card" ? "kartki" : "kredity", []) || []).find(x => String(x.nazvanie || "").trim().toLowerCase() === name);
+      const id = item ? item.id : null;
+      return inM.filter(o => o.type === tp && ((id != null && o.cid != null && o.cid === id) || String(o.name || "").trim().toLowerCase() === name)).reduce((a, o) => a + o.s, 0);
     }
     if (src.startsWith("reg:")) {
       const name = src.slice(4).toLowerCase();
       return inM.filter(o => o.type === "exp" && String(o.note || "").toLowerCase() === name).reduce((a, o) => a + o.s, 0);
     }
-    // «cat:электричество|ноябрь» — категория + слово, которое должно быть в заметке операции
-    const nameKw = x => { const i = x.indexOf("|"); return i < 0 ? [x.toLowerCase().trim(), ""] : [x.slice(0, i).toLowerCase().trim(), x.slice(i + 1).toLowerCase().trim()]; };
-    const hasKw = (o, kw) => !kw || String(o.note || "").toLowerCase().includes(kw);
-    // Период плана начинается с первой выплаты зарплаты за ПРЕДЫДУЩИЙ месяц (получили зарплату — живём по новому плану),
-    // а заканчивается началом следующего плана. Возвраты долгов в этот период идут в план автоматически.
-    const addM = (y, k) => { const [a, b] = y.split("-").map(Number), d = new Date(a, b - 1 + k, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
-    const periodStart = y => {
-      const p = addM(y, -1);
-      const t = OPS.filter(o => o.type === "inc" && o.ref && o.ref.t === "salary" && o.ref.ym === p).map(o => o.raw).sort();
-      return t.length ? t[0] : y + "-01 00:00";
-    };
     if (src.startsWith("debt:")) {
-      const who = src.slice(5).toLowerCase(), from = periodStart(ym), to = periodStart(addM(ym, 1));
-      return OPS.filter(o => o.type === "debt" && !o.pt && o.cat.toLowerCase().includes(who)
-          && (o.hasPm ? o.date.startsWith(ym) : o.raw >= from && o.raw < to))
-        .reduce((a, o) => a + o.s, 0);
+      const who = src.slice(5).toLowerCase();
+      return inM.filter(o => o.type === "debt" && o.cat.toLowerCase().includes(who)).reduce((a, o) => a + o.s, 0);
     }
     if (src.startsWith("cat:")) {
-      const [name, kw] = nameKw(src.slice(4));
-      return inM.filter(o => o.type === "exp" && o.cat.toLowerCase().includes(name) && hasKw(o, kw)).reduce((a, o) => a + o.s, 0);
-    }
-    // «salary»: зарплата, заработанная в ПРЕДЫДУЩЕМ месяце (работаем в ноябре — живём на эти деньги в декабре).
-    // Берутся выплаты из «Учёта» (ref.salary с месяцем начисления); без ref — по месяцу даты, как обычный доход «Зарплата».
-    if (src === "salary") {
-      const [yy, mm] = ym.split("-").map(Number), d0 = new Date(yy, mm - 2, 1);
-      const prev = d0.getFullYear() + "-" + String(d0.getMonth() + 1).padStart(2, "0");
-      return OPS.filter(o => o.type === "inc" && !o.pt && (o.ref && o.ref.t === "salary" ? o.ref.ym === prev : String(o.cat || "").includes("Зарплата") && o.date.startsWith(ym)))
-        .reduce((a, o) => a + o.s, 0);
-    }
-    if (src.startsWith("inc:")) {
-      const [name, kw] = nameKw(src.slice(4));
-      return inM.filter(o => o.type === "inc" && o.cat.toLowerCase().includes(name) && hasKw(o, kw)).reduce((a, o) => a + o.s, 0);
+      const name = src.slice(4).toLowerCase();
+      return inM.filter(o => o.type === "exp" && o.cat.toLowerCase().includes(name)).reduce((a, o) => a + o.s, 0);
     }
     return 0;
   }
@@ -354,9 +284,8 @@
         const OPS = planOps();
         let plan = 0, fact = 0, covered = 0, count = 0;
         const open = [];
-        // Блоки доходов (income:true) в расходы плана не входят — так же считает страница «План»
-        pl.sections.filter(sec => !sec.income).forEach(sec => sec.tasks.forEach(t => {
-            const linked = OPS.some(o => o.pt === ym + "|" + t.id), auto = isAuto(t) || linked, p = pnum(t.plan), f = auto ? Math.round(autoFact(t.src, ym, OPS, t.id)) : pnum(t.fact);
+        pl.sections.forEach(sec => sec.tasks.forEach(t => {
+            const auto = isAuto(t), p = pnum(t.plan), f = auto ? Math.round(autoFact(t.src, ym, OPS)) : pnum(t.fact);
             const done = !!(t.done || (auto && p > 0 && f >= p));
             plan += p; fact += f; count++;
             covered += done ? p : Math.min(f, p);
@@ -391,23 +320,15 @@
         const near = (den, lead) => den > 0 && dom >= Math.max(1, Math.min(den, dim) - lead);
         const late = den => dom > Math.min(den, dim);
         const out = [];
-        // Задачи плана текущего месяца, отмеченные «выполнено», — по ним напоминание не нужно (платёж закрыт или относится к следующему месяцу)
-        const closed = new Set();
-        const pl = (AppStorage.get("plans", {}) || {})[ym];
-        if (pl && Array.isArray(pl.sections)) pl.sections.forEach(sec => (sec.tasks || []).forEach(t => { if (t.done && t.src) closed.add(String(t.src)); }));
-        (AppStorage.get("kredity", []) || []).filter(k => +k.ostatok > 0 && k.posl !== ym && near(+k.den, 5) && !closed.has("credit:" + k.nazvanie))
+        (AppStorage.get("kredity", []) || []).filter(k => +k.ostatok > 0 && k.posl !== ym && near(+k.den, 5))
             .forEach(k => out.push({ icon: "🏛", title: k.nazvanie, sum: +k.plat || 0, den: +k.den, late: late(+k.den) }));
-        (AppStorage.get("kartki", []) || []).filter(c => +c.dolg > 0 && c.posl !== ym && near(+c.den, 5) && !closed.has("card:" + c.nazvanie))
+        (AppStorage.get("kartki", []) || []).filter(c => +c.dolg > 0 && c.posl !== ym && near(+c.den, 5))
             .forEach(c => out.push({ icon: "💳", title: c.nazvanie, sum: +c.min > 0 ? Math.min(+c.min, +c.dolg) : +c.dolg, den: +c.den, late: late(+c.den) }));
         const lo = (AppStorage.get("lombard", []) || []).filter(b => +b.ostatok > 0.005);
         const info = AppStorage.get("lombard_info", {}) || {};
         const due = lombard(ym).due;
-        if (lo.length && due > 0 && near(+info.den, 5) && !closed.has("lombard")) out.push({ icon: "🥇", title: "Ломбард: проценты", sum: due, den: +info.den, late: late(+info.den) });
-        // Платёж, уже сделанный (в том числе заранее): трата той же категории и суммы, отнесённая к этому месяцу (по дате или «📋 В план месяца»)
-        const opsAll = State.getOps() || [];
-        const paidInMonth = r => opsAll.some(o => o && o.tip === "Трата" && o.kat === r.kat && Math.abs((+o.summa || 0) - (+r.summa || 0)) <= Math.max(1, (+r.summa || 0) * 0.02)
-            && (/^\d{4}-\d{2}$/.test(o.pm || "") ? o.pm === ym : String(o.data || o.date || "").startsWith(ym)));
-        (AppStorage.get("regulyarnye", []) || []).filter(r => r.tip === "Трата" && r.posl !== ym && near(+r.den, 3) && !closed.has("reg:" + r.nazvanie) && !paidInMonth(r))
+        if (lo.length && due > 0 && near(+info.den, 5)) out.push({ icon: "🥇", title: "Ломбард: проценты", sum: due, den: +info.den, late: late(+info.den) });
+        (AppStorage.get("regulyarnye", []) || []).filter(r => r.tip === "Трата" && r.posl !== ym && near(+r.den, 3))
             .forEach(r => out.push({ icon: "🔁", title: r.nazvanie, sum: +r.summa || 0, den: +r.den, late: late(+r.den) }));
         return out.sort((a, b) => a.den - b.den);
     }
@@ -523,6 +444,6 @@
       cats, noLimit, totalSpent, varLeft, perDay: daysLeft > 0 ? varLeft / daysLeft : 0, suggest, histN: hist.length };
   }
 
-  global.Calc = { normOp, ops, isExpense, isIncome, salary, setSalaryClosed, setSalaryPeriodClosed, salaryReceipts, month, kmDeltas, scooter, scItems, lombard,
+  global.Calc = { normOp, ops, isExpense, isIncome, salary, setSalaryClosed, salaryReceipts, month, kmDeltas, scooter, scItems, lombard,
         planOps, autoFact, planSummary, finWanted, scWanted, paymentsDue, budget, budgetCfg, budgetLimits, budgetNotes, budgetExists, budgetMonths };
 })(window);
