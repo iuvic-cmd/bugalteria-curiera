@@ -85,7 +85,8 @@
       <button data-fmt="py" onclick="setFmt('py')">🐍 Текст<br>(Python)</button>
       <button data-fmt="json" onclick="setFmt('json')">{ }<br>JSON</button>
     </div>
-    <button class="btn-blue" onclick="downloadExport()">💾 Скачать файл</button>
+    <button class="btn-blue" onclick="shareExport()">📤 Отправить копию (Поделиться)</button>
+    <button class="btn-save" style="background: var(--accent);" onclick="downloadExport()">💾 Скачать файл</button>
     <button class="btn-save" onclick="copyExport()">📋 Скопировать в буфер</button>
     <button class="btn-save" style="background: var(--text-dim);" onclick="showExport()">👁 Показать текст</button>
     <textarea id="exportBox" readonly style="display:none" placeholder="Здесь появится копия данных"></textarea>
@@ -110,6 +111,22 @@
     <p class="hint" id="snapInfo"></p>
     <button class="btn-blue" id="snapBtn" onclick="restoreSnap()">↩ Вернуть данные из снимка</button>
     <p class="hint" style="margin: 10px 0 0;">Снимок создаётся автоматически перед импортом и сбросом. Повторное нажатие вернёт всё обратно: снимок и текущие данные меняются местами.</p>
+  </div>
+
+  <!-- Автокопии -->
+  <div class="card">
+    <h3>🛟 Автокопии на телефоне</h3>
+    <p class="hint">Приложение само хранит вторую копию данных (раз в пару минут после изменений и при закрытии) в отдельном хранилище браузера. Если браузер очистит основную память, при следующем запуске оно предложит восстановить данные. Это не заменяет файл: сохраняйте его ещё в iCloud или отправляйте себе кнопкой «Отправить копию».</p>
+    <div id="mirrorList"></div>
+    <button class="btn-blue" onclick="saveMirrorNow()">💾 Сохранить автокопию сейчас</button>
+  </div>
+
+  <!-- Проверка данных -->
+  <div class="card">
+    <h3>🩺 Проверка данных</h3>
+    <p class="hint">Сверяет балансы кошельков с журналом операций, суммы дней с тарифом, долги, карты и кредиты. Без вашего подтверждения ничего не меняет.</p>
+    <button class="btn-blue" onclick="runCheck()">🔍 Проверить сейчас</button>
+    <div id="checkOut" style="margin-top:10px"></div>
   </div>
 
   <!-- Сброс -->
@@ -150,6 +167,9 @@
 <script src="js/domain/migrate.js"></script>
 <script>Schema.run();</script>
 <script src="js/domain/tariff.js"></script>
+<script src="js/domain/selectors.js"></script>
+<script src="js/domain/finance-api.js"></script>
+<script src="js/domain/integrity.js"></script>
 <script>
   Theme.init();
   const PREFIX = "uchot.v2.";
@@ -210,110 +230,8 @@
   }
   refreshFmt();
 
-  // Литерал Python -> JSON (для импорта)
-  function decodePyStr(v) {
-    return v.replace(/\\([\s\S])/g, (m, c) => ({ n: "\n", t: "\t", r: "\r" })[c] || c);
-  }
-  function pyToJson(s) {
-    let o = "", seg = "", i = 0;
-    const flush = () => {
-      o += seg.replace(/\bTrue\b/g, "true").replace(/\bFalse\b/g, "false").replace(/\bNone\b/g, "null").replace(/,(\s*[}\]])/g, "$1");
-      seg = "";
-    };
-    while (i < s.length) {
-      const c = s[i];
-      if (c === "'" || c === '"') {
-        flush();
-        let j = i + 1, v = "";
-        while (j < s.length && s[j] !== c) {
-          if (s[j] === "\\" && j + 1 < s.length) { v += s[j] + s[j + 1]; j += 2; } else v += s[j++];
-        }
-        o += JSON.stringify(decodePyStr(v));
-        i = j + 1;
-      } else { seg += c; i++; }
-    }
-    flush();
-    return o;
-  }
-
-  const buildExport = () => Backup.build(exportFmt);
-
-  function setExportStatus(msg) { document.getElementById("exportStatus").textContent = msg; }
-
-  function downloadExport() {
-    const { text, count, ext, mime } = buildExport();
-    if (!count) return Notify.error("Нет данных для экспорта");
-    try {
-      const blob = new Blob([text], { type: mime + ";charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `uchot-backup-${UI.date.local()}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      Backup.mark();
-      setExportStatus(`Файл создан. Ключей: ${count}. Если загрузка не началась — используй «Скопировать».`);
-    } catch (e) {
-      Notify.error("Не удалось создать файл: " + e.message);
-    }
-  }
-
-  function showExport() {
-    const { text, count } = buildExport();
-    const box = document.getElementById("exportBox");
-    box.value = text;
-    box.style.display = "block";
-    setExportStatus(`Ключей: ${count}`);
-  }
-
-  function copyExport() {
-    const { text, count } = buildExport();
-    if (!count) return Notify.error("Нет данных для экспорта");
-    const box = document.getElementById("exportBox");
-    box.value = text;
-    box.style.display = "block";
-    const fallback = () => { box.select(); box.setSelectionRange(0, text.length); setExportStatus("Выдели текст и скопируй вручную."); };
-    try {
-      navigator.clipboard.writeText(text).then(
-        () => { Backup.mark(); Notify.show("✅ Скопировано"); setExportStatus(`Ключей: ${count}`); },
-        fallback
-      );
-    } catch (e) { fallback(); }
-  }
-
-  // Копии из «Финансов» старого формата (блок «# >>> ДАННЫЕ НАЧАЛО») используют другие имена ключей
-  const LEGACY_NAMES = { kohelki: "wallets", istorija: "ops" };
-  function fromLegacy(data) {
-    const g = n => data[PREFIX + n], out = {};
-    Object.keys(data).forEach(k => {
-      const n = k.slice(PREFIX.length);
-      if (n === "kat_trat" || n === "kat_dohodov") return;
-      out[PREFIX + (LEGACY_NAMES[n] || n)] = data[k];
-    });
-    if (g("kat_trat") || g("kat_dohodov")) out[PREFIX + "categories"] = { expense: g("kat_trat") || [], income: g("kat_dohodov") || [] };
-    return out;
-  }
-
-  // Разбор копии: JSON ({"uchot.v2.ключ": ...}) или текст Python (ключ = значение)
-  function parseBackup(text) {
-    const t = text.trim();
-    const legacy = t.includes("# >>> ДАННЫЕ НАЧАЛО");
-    const data = {}, failed = [];
-    if (t.startsWith("{")) {
-      const obj = JSON.parse(t);
-      for (const k in obj) if (k.startsWith(PREFIX)) data[k] = obj[k];
-      return { data, failed, legacy: false };
-    }
-    t.split(/\r?\n/).forEach(line => {
-      const m = line.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);
-      if (!m) return;
-      try { data[PREFIX + m[1]] = JSON.parse(pyToJson(m[2].trim())); }
-      catch (e) { failed.push(m[1]); }
-    });
-    return { data: legacy ? fromLegacy(data) : data, failed, legacy };
-  }
+  // Разбор копии (Python-текст, JSON, старый формат «Финансов») — в backup.js
+  const parseBackup = t => Backup.parse(t);
 
   function importFromText() {
     const text = document.getElementById("importBox").value.trim();
@@ -368,7 +286,7 @@
       "wallets", "ops", "categories",
       "traty", "dohody", "byudzhety", "celi", "dolgi", "regulyarnye", "kredity", "kartki",
       "valyuty", "kursy", "lombard", "lombard_info", "aktivy", "arhiv",
-      "debts", "goals", "budget_cfg", "budgets_m", "salary_pc"
+      "debts", "goals", "budget_cfg", "budgets_m", "salary_pc", "integrity_base", "integrity_last"
     ];
     else if (section === "cash") keysToRemove = ["scooter", "scooter_fuel", "mileage_log", "comp_oil", "comp_air_filter", "comp_belt", "comp_brakes", "scooter_expenses",
       "official_tech", "official_tax", "official_insurance", "scooter_undo"];
@@ -386,8 +304,8 @@
     Object.keys(localStorage).forEach(key => {
       if (key.startsWith(PREFIX) && !key.startsWith(PREFIX + "snap_")) localStorage.removeItem(key);
     });
-    alert("Данные удалены. Перезагрузка.");
-    location.reload();
+    // Сбросили намеренно: автокопия не должна «воскрешать» данные при следующем запуске
+    Backup.markReset().then(() => { alert("Данные удалены. Перезагрузка."); location.reload(); });
   }
 
   // --- Снимок для отката ---
@@ -408,6 +326,59 @@
     } catch (e) { Notify.error(e.message); }
   }
   refreshSnap();
+
+
+  // --- Отправить копию ---
+  async function shareExport() {
+    try {
+      const r = await Backup.share(exportFmt);
+      if (r.cancelled) return;
+      setExportStatus(r.shared ? `Копия отправлена. Ключей: ${r.count}.` : `Меню «Поделиться» недоступно, файл скачан. Ключей: ${r.count}.`);
+      Notify.show(r.shared ? "✅ Копия отправлена" : "✅ Файл скачан");
+    } catch (e) { Notify.error("Не удалось: " + e.message); }
+  }
+
+  // --- Автокопии ---
+  async function refreshMirror() {
+    const el = document.getElementById("mirrorList"), list = await Backup.mirrorList();
+    el.innerHTML = list.length ? list.map(x => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px">
+        <span>${x.key === "latest" ? "🕒 Последняя" : "📅 " + x.key.slice(2).split("-").reverse().join(".")}<br><span class="hint" style="margin:0">${new Date(x.at).toLocaleString("ru-RU")} · ключей: ${x.count}</span></span>
+        <button class="btn-sm-reset" style="background:var(--accent);flex:0 0 auto" data-k="${UI.esc(x.key)}" onclick="restoreMirrorBtn(this.dataset.k)">♻ Вернуть</button></div>`).join("")
+      : `<p class="hint">Автокопий пока нет. Они появятся после первых изменений данных.</p>`;
+  }
+  async function saveMirrorNow() {
+    const ok = await Backup.autoSave();
+    Notify.show(ok ? "✅ Автокопия сохранена" : "Данные не менялись или копия уже свежая");
+    refreshMirror();
+  }
+  async function restoreMirrorBtn(key) {
+    if (!confirm("Вернуть данные из этой автокопии? Текущие данные заменятся (перед этим сделается снимок для отката).")) return;
+    try { const n = await Backup.restoreMirror(key); Notify.show(`✅ Возвращено ключей: ${n}. Перезагрузка...`); setTimeout(() => location.reload(), 1000); }
+    catch (e) { Notify.error(e.message); }
+  }
+  refreshMirror();
+
+  // --- Проверка данных ---
+  const FIX_TEXT = {
+    base: ["Принять остатки как исходные", "Балансы кошельков не изменятся: расхождение перестанет считаться ошибкой, дальше проверка ловит только новые. Делайте это, только если остатки в приложении верны."],
+    accum: ["Пересчитать итоги", "Служебные итоги по категориям будут пересчитаны по журналу."],
+    reopen: ["Открыть периоды", "Закрытые периоды зарплаты без получений будут открыты снова."]
+  };
+  function runCheck() {
+    const r = Integrity.check(), el = document.getElementById("checkOut");
+    const icon = { error: "🔴", warn: "🟡", info: "🔵" };
+    el.innerHTML = `<div class="hint" style="margin-bottom:8px">Проверено: операций ${r.stats.ops}, кошельков ${r.stats.wallets}, дней ${r.stats.days}.</div>` +
+      (r.issues.length ? r.issues.map((i, n) => `<div style="padding:10px 0;border-top:1px solid var(--border);font-size:14px;line-height:1.45">${icon[i.level]} <b>${UI.esc(i.title)}</b><div class="hint" style="margin:2px 0 6px">${UI.esc(i.detail)}</div>${i.fix ? `<button class="btn-sm-reset" style="background:var(--accent)" data-fix="${i.fix}" onclick="applyFix(this.dataset.fix)">🛠 ${FIX_TEXT[i.fix][0]}</button>` : ""}</div>`).join("")
+        : `<div style="padding:10px 0">✅ <b>Всё сходится.</b> Расхождений не найдено.</div>`);
+    AppStorage.set("integrity_last", { day: UI.date.local(), at: r.at, errors: r.errors, warns: r.warns });
+  }
+  function applyFix(code) {
+    const t = FIX_TEXT[code];
+    if (!t || !confirm(t[0] + "?\n\n" + t[1])) return;
+    if (!Backup.ensureSnapshot()) return;
+    try { const n = Integrity.fix(code); Notify.show("✅ Готово (" + n + ")"); } catch (e) { Notify.error(e.message); }
+    runCheck();
+  }
 
   // Инициализация тарифа
   const rates = Tariff.getForDate(UI.date.local());
