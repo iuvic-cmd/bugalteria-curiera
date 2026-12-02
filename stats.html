@@ -3,6 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Учёт">
+<meta name="theme-color" content="#007aff">
   <title>📈 Отчёты</title>
   <link rel="stylesheet" href="css/theme.css">
   <link rel="stylesheet" href="css/components.css">
@@ -130,7 +138,6 @@
       <div class="stat-item blue wide"><span class="stat-label">Чистый доход</span><span class="stat-val" id="statNet">0</span></div>
       <div class="stat-item"><span class="stat-label">💵 Зарплата получена</span><span class="stat-val" id="statSalRecv">0</span></div>
       <div class="stat-item orange"><span class="stat-label">⏳ К получению</span><span class="stat-val" id="statSalDue">0</span></div>
-      <div class="stat-item red wide"><span class="stat-label">🧾 Налог удержан с зарплаты</span><span class="stat-val" id="statSalTax">0</span></div>
     </div>
     <div class="note" id="statNote"></div>
   </div>
@@ -233,7 +240,6 @@
 <script src="js/lib/ui.js"></script>
 <script src="js/lib/theme.js"></script>
 <script src="js/lib/pin.js"></script>
-<script src="js/lib/backup.js"></script>
 <script src="js/domain/state.js"></script>
 <script src="js/domain/migrate.js"></script>
 <script>Schema.run();</script>
@@ -296,11 +302,9 @@
 
     const rows = (list, cls, sign) => list.map(o =>
       `<div class="list-row"><span>${esc(o.cat)}</span><b class="${cls}">${sign}${fmt(Math.abs(num(o.amount)))} лей</b></div>`).join("");
-    const totalRow = (title, cls, sign, sum) =>
-      `<div class="list-row" style="font-weight:700;border-top:2px solid var(--border)"><span>${title}</span><b class="${cls}">${sign}${fmt(sum)} лей</b></div>`;
     $("dayOpsList").innerHTML =
-      (incOps.length ? `<b>Доходы дня:</b>` + rows(incOps, "pos", "+") + totalRow("Итого доходы", "pos", "+", income) : "") +
-      (ops.length ? `<b style="display:block;margin-top:8px">Траты дня:</b>` + rows(ops, "neg", "−") + totalRow("Итого расходы", "neg", "−", expenses) : "") +
+      (incOps.length ? `<b>Доходы дня:</b>` + rows(incOps, "pos", "+") : "") +
+      (ops.length ? `<b style="display:block;margin-top:8px">Траты дня:</b>` + rows(ops, "neg", "−") : "") +
       (!incOps.length && !ops.length ? `<div class="list-row muted">Нет доходов и трат</div>` : "");
 
     $("dayStatsContainer").style.display = "block";
@@ -407,7 +411,6 @@
     setText("statNet", fmt(net));
     setText("statSalRecv", fmt(M.salaryReceived));
     setText("statSalDue", fmt(M.salaryDue));
-    setText("statSalTax", fmt(M.salaryTax));
     const firstEver = State.getOps().map(o => String(o.data || o.date || "").slice(0, 10)).filter(Boolean).sort()[0] || "";
     let note = "";
     if (firstEver) {
