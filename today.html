@@ -46,6 +46,7 @@ h1{font-size:24px;margin-bottom:2px}.sub{color:var(--text-dim);font-size:13px;ma
   <div class="card" id="cBudget"></div>
   <div class="card" id="cScooter"></div>
   <div class="card" id="cBackup" style="display:none"></div>
+  <div class="card" id="cCheck" style="display:none"></div>
   <div class="card" id="cPlan"></div>
 </div>
 
@@ -76,6 +77,7 @@ h1{font-size:24px;margin-bottom:2px}.sub{color:var(--text-dim);font-size:13px;ma
 <script src="js/domain/selectors.js"></script>
 <script src="js/domain/tariff.js"></script>
 <script src="js/domain/finance-api.js"></script>
+<script src="js/domain/integrity.js"></script>
 <script>
 Theme.init();
 const $ = id => document.getElementById(id), esc = UI.esc, fmt = UI.fmt;
@@ -121,6 +123,14 @@ function undoLast() {
 function doBackup() {
   try { const n = Backup.download(); Notify.show("✅ Копия создана, ключей: " + n); render(); }
   catch (e) { Notify.error(e.message); }
+}
+async function doShare() {
+  try {
+    const r = await Backup.share();
+    if (r.cancelled) return;
+    Notify.show(r.shared ? "✅ Копия отправлена" : "✅ Файл скачан, ключей: " + r.count);
+    render();
+  } catch (e) { Notify.error(e.message); }
 }
 
 function render() {
@@ -198,10 +208,19 @@ function render() {
 
   // 4b. Резервная копия: напоминаем, если её нет или ей больше недели
   const bd = Backup.daysSince(), cb = $("cBackup");
-  cb.innerHTML = (bd === null || bd >= 7)
-    ? `<h2>Копия данных <a href="settings.html">Настройки →</a></h2><div class="row" style="border:0;padding:0"><span>${bd === null ? "Копию ещё не делали" : "Последняя копия: " + bd + " дн. назад"}<small>Скачайте файл и сохраните в облако или отправьте себе</small></span></div><button class="btn btn-green" style="margin:10px 0 0" onclick="doBackup()">💾 Скачать копию</button>`
+  cb.innerHTML = (bd === null || bd >= 5)
+    ? `<h2>Копия данных <a href="settings.html">Настройки →</a></h2><div class="row" style="border:0;padding:0"><span>${bd === null ? "Копию ещё не делали" : "Последняя копия: " + bd + " дн. назад"}<small>Отправьте файл себе или сохраните в «Файлы» / iCloud</small></span></div><button class="btn btn-green" style="margin:10px 0 0" onclick="doShare()">📤 Отправить копию</button><button class="btn btn-gray" style="margin:8px 0 0;background:var(--border);color:var(--text)" onclick="doBackup()">💾 Скачать файл</button>`
     : "";
   cb.style.display = cb.innerHTML ? "" : "none";
+
+  // 4c. Проверка данных раз в сутки: показываем карточку только при настоящих ошибках
+  let ic = { errors: 0 };
+  try { ic = Integrity.daily(); } catch (e) { console.warn("Integrity:", e); }
+  const cc = $("cCheck");
+  cc.innerHTML = ic.errors > 0
+    ? `<h2>Проверка данных <a href="settings.html">Проверить →</a></h2><div class="row" style="border:0;padding:0"><span>⚠ Найдены расхождения: ${ic.errors}<small>Откройте «Настройки → Проверка данных», чтобы посмотреть, что не сходится</small></span></div>`
+    : "";
+  cc.style.display = cc.innerHTML ? "" : "none";
 
   // 5. План месяца
   const P = Calc.planSummary(ym);
