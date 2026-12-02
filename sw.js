@@ -1,4 +1,4 @@
-const CACHE_NAME = 'uchot-v18';
+const CACHE_NAME = 'uchot-v19';
 const ASSETS = [
   './',
   './index.html',
@@ -23,6 +23,7 @@ const ASSETS = [
   './js/domain/migrate.js',
   './js/domain/selectors.js',
   './js/domain/finance-api.js',
+  './js/domain/integrity.js',
   './manifest.json',
   './icon-512.PNG' // регистр важен: на GitHub Pages имя файла в верхнем регистре
 ];
