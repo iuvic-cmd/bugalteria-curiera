@@ -35,7 +35,6 @@
         if (!list.includes(cat)) { list.push(cat); State.setCategories(c); }
     };
 
-    const pmOk = v => /^\d{4}-\d{2}$/.test(v || "") ? v : undefined; // «в план месяца»
     const FinanceAPI = {
         _addOp(op) {
             const ops = State.getOps();
@@ -51,7 +50,7 @@
         },
 
         // Трата (уменьшает баланс кошелька)
-        spend({ date, wallet, amount, category, note, ref, addCategory, pm }) {
+        spend({ date, wallet, amount, category, note, ref, addCategory }) {
             amount = UI.r2(UI.num(amount));
             if (amount <= 0) throw new Error("Сумма должна быть больше нуля");
 
@@ -64,11 +63,11 @@
             bump("traty", category, amount);
             if (addCategory) ensureCat("expense", category);
 
-            return this._addOp({ data: stamp(date), tip: "Трата", summa: amount, koshel: wallet, kat: category, zametka: note, baz: toBase(wallet, amount), ref, pm: pmOk(pm) });
+            return this._addOp({ data: stamp(date), tip: "Трата", summa: amount, koshel: wallet, kat: category, zametka: note, baz: toBase(wallet, amount), ref });
         },
 
         // Доход (увеличивает баланс кошелька)
-        receive({ date, wallet, amount, category, note, ref, addCategory, pm }) {
+        receive({ date, wallet, amount, category, note, ref, addCategory }) {
             amount = UI.r2(UI.num(amount));
             if (amount <= 0) throw new Error("Сумма должна быть больше нуля");
 
@@ -80,7 +79,7 @@
             bump("dohody", category, amount);
             if (addCategory) ensureCat("income", category);
 
-            return this._addOp({ data: stamp(date), tip: "Доход", summa: amount, koshel: wallet, kat: category, zametka: note, baz: toBase(wallet, amount), ref, pm: pmOk(pm) });
+            return this._addOp({ data: stamp(date), tip: "Доход", summa: amount, koshel: wallet, kat: category, zametka: note, baz: toBase(wallet, amount), ref });
         },
 
         // Перевод между кошельками одной валюты (конвертация — только в «Финансах»)
@@ -143,7 +142,7 @@
         },
 
         // --- Кредитные карты ---
-        payCard({ date, wallet, cardId, amount, note, pm }) {
+        payCard({ date, wallet, cardId, amount, note }) {
             const s = this._pos(amount), { cards, c } = this._card(cardId), ws = this._wallets(wallet);
             if (walletCur(wallet) !== "MDL") throw new Error("Платёж по карте — только с кошелька в леях");
             if (ws[wallet] < s) throw new Error(`Недостаточно средств на «${wallet}»`);
@@ -152,14 +151,14 @@
             ws[wallet] = UI.r2(ws[wallet] - s); c.dolg = UI.r2(c.dolg - s);
             if (!c.min || s >= c.min || c.dolg <= 0) c.posl = this._ym();
             State.setWallets(ws); AppStorage.set("kartki", cards);
-            return this._rec("Кредитка", s, wallet, { date, kat: c.nazvanie, napr: "платёж", cid: c.id, pp, zametka: note, pm: pmOk(pm) });
+            return this._rec("Кредитка", s, wallet, { date, kat: c.nazvanie, napr: "платёж", cid: c.id, pp, zametka: note });
         },
-        cardBuy({ date, cardId, category, amount, note, pm, ref }) {
+        cardBuy({ date, cardId, category, amount, note }) {
             const s = this._pos(amount), { cards, c } = this._card(cardId), av = UI.r2(c.limit - c.dolg);
             if (s > av) throw new Error("Превышен лимит. Доступно: " + UI.fmt(Math.max(0, av)));
             c.dolg = UI.r2(c.dolg + s); bump("traty", category, s);
             AppStorage.set("kartki", cards);
-            return this._rec("Кредитка", s, c.nazvanie, { date, kat: category, napr: "покупка", cid: c.id, zametka: note, pm: pmOk(pm), ref });
+            return this._rec("Кредитка", s, c.nazvanie, { date, kat: category, napr: "покупка", cid: c.id, zametka: note });
         },
         cardFee({ date, cardId, amount, note }) {
             const s = this._pos(amount), { cards, c } = this._card(cardId);
@@ -257,7 +256,7 @@
             State.setWallets(ws); AppStorage.set("dolgi", list);
             return this._rec("Долг", s, wallet, { date, kat: kk, napr: borrowed ? "взял" : "дал", zametka: note, did: d.id });
         },
-        debtPay({ date, debtId, wallet, amount, pm }) {
+        debtPay({ date, debtId, wallet, amount }) {
             const s = this._pos(amount), list = AppStorage.get("dolgi", []) || [], d = list.find(x => x.id === debtId);
             if (!d) throw new Error("Долг не найден");
             const me = d.napr === "Я должен", ws = this._wallets(wallet);
@@ -265,7 +264,7 @@
             if (me && ws[wallet] < s) throw new Error("Недостаточно средств");
             ws[wallet] = UI.r2(ws[wallet] + (me ? -s : s)); d.ostatok = UI.r2(d.ostatok - s);
             State.setWallets(ws); AppStorage.set("dolgi", list);
-            return this._rec("Долг", s, wallet, { date, kat: d.kto, napr: me ? "вернул я" : "вернули мне", did: d.id, pm: pmOk(pm) });
+            return this._rec("Долг", s, wallet, { date, kat: d.kto, napr: me ? "вернул я" : "вернули мне", did: d.id });
         },
 
         // --- Цели накоплений ---
@@ -587,15 +586,6 @@
         },
 
         // Правка траты/дохода: баланс, итоги по категориям и базовая сумма (baz) пересчитываются вместе
-        // Привязка операции к плану другого месяца (деньги и остатки не трогает). pm "" = по дате операции.
-        opPlanMonth(id, pm) {
-            const ops = State.getOps(), z = ops.find(x => x && String(x.id) === String(id));
-            if (!z) throw new Error("Операция не найдена");
-            const v = pmOk(pm);
-            if (v) z.pm = v; else delete z.pm;
-            State.setOps(ops);
-            return true;
-        },
         opEdit({ id, category, amount, date, wallet, note }) {
             const ops = State.getOps(), z = ops.find(x => x && String(x.id) === String(id));
             if (!z) throw new Error("Операция не найдена");
