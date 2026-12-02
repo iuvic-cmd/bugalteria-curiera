@@ -62,6 +62,14 @@
             }
         },
 
+        // Строгая запись: при ошибке бросает исключение и НЕ уходит в память.
+        // Нужна импорту и откату, где молчаливый fallback привёл бы к частично записанным данным.
+        setStrict(key, value) {
+            const fullKey = PREFIX + key;
+            localStorage.setItem(fullKey, JSON.stringify(value));
+            if (fullKey in memFallback) { delete memFallback[fullKey]; hideBanner(); }
+        },
+
         remove(key) {
             const fullKey = PREFIX + key;
             try { localStorage.removeItem(fullKey); } catch (e) {}
