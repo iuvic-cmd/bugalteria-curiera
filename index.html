@@ -3,15 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Учёт">
+<meta name="theme-color" content="#007aff">
 <title>📦 Мой Учёт</title>
 
 <!-- PWA -->
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-512.PNG">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#007aff">
-
 <link rel="stylesheet" href="css/theme.css">
 <link rel="stylesheet" href="css/components.css">
 <style>
@@ -215,21 +217,13 @@ details.tree.d>summary{background:var(--subtle-bg);color:var(--accent);font-weig
 
   <details class="acc" id="salarySection"><summary><span>💵 Зарплата: получение</span></summary>
     <div class="acc-body">
-      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><button class="nav-btn" onclick="changeSalMonth(-1)">◀</button><h3 id="salMonthTitle" style="margin:0">—</h3><button class="nav-btn" onclick="changeSalMonth(1)">▶</button></div>
-      <div class="hint" id="salLagHint" style="text-align:center"></div>
       <div class="box" id="salSummary"></div>
-      <div id="salPeriods" style="margin-top:10px"></div>
-      <div class="form-group" style="margin-top:10px"><label for="salPeriod">📆 Период:</label><select id="salPeriod" class="form-control" onchange="salPeriodTouched=true;salPreview()"></select></div>
-      <div class="box" id="salHint"></div>
-      <div class="form-group" style="margin-top:10px"><label for="salCard">💳 Пришло на карту, лей:</label><input type="number" inputmode="decimal" id="salCard" class="form-control" placeholder="0" oninput="salPreview()"/></div>
-      <div class="form-group"><label for="salCardW">Кошелёк карты:</label><select id="salCardW" class="form-control"></select></div>
-      <div class="form-group"><label for="salCash">💵 Получил наличными, лей:</label><input type="number" inputmode="decimal" id="salCash" class="form-control" placeholder="0" oninput="salCashInput()"/></div>
-      <div class="form-group"><label for="salCashW">Кошелёк наличных:</label><select id="salCashW" class="form-control"></select></div>
-      <div class="form-group"><label for="salDate">📅 Дата:</label><input type="date" id="salDate" class="form-control"/></div>
-      <div class="form-group"><label for="salNote">📝 Комментарий (необязательно):</label><input type="text" id="salNote" class="form-control" placeholder="Например: часть, аванс"/></div>
-      <label class="box" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="salFinal" style="width:18px;height:18px" onchange="salPreview()"/><span>🔒 Это вся выплата за период: недостающее — налог</span></label>
-      <div class="box" id="salPreview" style="margin-top:8px"></div>
-      <button onclick="saveSalary()" class="btn btn-green" style="margin-top:10px">💵 Записать получение</button>
+      <div class="form-group" style="margin-top:10px"><label for="salAmount">Сколько получил (пусто = весь остаток):</label><input type="number" inputmode="decimal" id="salAmount" class="form-control" placeholder="0"/></div>
+      <div class="two-col">
+        <div class="form-group"><label for="salDate">📅 Дата:</label><input type="date" id="salDate" class="form-control"/></div>
+        <div class="form-group"><label for="salWallet">👛 Кошелёк:</label><select id="salWallet" class="form-control"></select></div>
+      </div>
+      <button onclick="saveSalary()" class="btn btn-green">💵 Записать получение</button>
       <button id="salCloseBtn" onclick="toggleSalaryClosed()" class="btn btn-gray" style="margin-top:8px"></button>
       <div id="salList" style="margin-top:10px"></div>
     </div>
@@ -273,7 +267,6 @@ details.tree.d>summary{background:var(--subtle-bg);color:var(--accent);font-weig
 <script src="js/lib/guard.js"></script>
 <script src="js/lib/theme.js"></script>
 <script src="js/lib/pin.js"></script>
-<script src="js/lib/backup.js"></script>
 <script src="js/domain/state.js"></script>
 <script src="js/domain/migrate.js"></script>
 <script>Schema.run();</script>
@@ -581,93 +574,35 @@ function addOrders(){
 // ==========================================
 //  ЗАРПЛАТА: начислено (по дням) и получено (операции «Доход» в Финансах)
 // ==========================================
-// Выплачивают за ПРОШЛЫЙ месяц (в ноябре получаем за октябрь): раздел по умолчанию открыт на нём, стрелками можно переключить
-let salMonth=(()=>{const n=new Date();return new Date(n.getFullYear(),n.getMonth()-1,1)})();
-const salaryYm=()=>salMonth.getFullYear()+"-"+pad(salMonth.getMonth()+1);
-function changeSalMonth(d){salMonth=new Date(salMonth.getFullYear(),salMonth.getMonth()+d,1);salPeriodTouched=false;renderSalary()}
-const MONTHS_G=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+const salaryYm=()=>currentDate.getFullYear()+"-"+pad(currentDate.getMonth()+1);
 const salaryReceipts=ym=>Calc.salaryReceipts(ym);
-const periodLabel=P=>`${P.from}–${P.to} ${MONTHS_G[salMonth.getMonth()]}`;
-const money=x=>UI.fmt(UI.r2(x));
-let salPeriodTouched=false;
-// Какой период предложить по умолчанию: первый незакрытый с остатком, иначе последний
-function defaultPeriod(S){const o=S.periods.find(x=>!x.closed&&x.due>0);return o?o.p:(S.periods.find(x=>!x.closed)||S.periods[1]).p}
-function periodStatus(P){
-  if(P.closed)return P.closedMark?"🔒 закрыт":"✅ закрыт (месяц)";
-  if(P.received<=0)return P.accrued>0?(P.ended?"⏳ ждём выплату":"🕒 период идёт"):"—";
-  return P.cash>0?"🕒 получено частично":P.card>0?"⏳ ждём наличные":"🕒 получено частично";
-}
+function salaryStats(ym){const r=Calc.salary(ym);return{acc:r.accrued,rec:r.received,due:r.due}}
 function renderSalary(){
   if(!$("salSummary"))return;
-  const ym=salaryYm(),S=Calc.salary(ym),rows=salaryReceipts(ym);
-  $("salMonthTitle").textContent=MONTHS[salMonth.getMonth()]+" "+salMonth.getFullYear();
-  $("salLagHint").textContent=ym===UI.date.month()?"Текущий месяц: выплата будет в следующем":ym===UI.date.shift(UI.date.month(),-1)?"Выплачивается сейчас (за прошлый месяц)":"";
-  $("salSummary").innerHTML=`<b>${MONTHS[salMonth.getMonth()]} ${salMonth.getFullYear()}</b><br>💼 Начислено: <b>${UI.fmt(S.accrued)} лей</b><br>✅ Получено: <b>${UI.fmt(S.received)} лей</b>`+(S.tax>0?`<br>🧾 Налог удержан: <b>${UI.fmt(S.tax)} лей</b>`:"")+`<br>⏳ К получению: <b>${UI.fmt(S.due)} лей</b>`+(S.closed?`<br>✅ <b>Месяц закрыт</b>: считается полученным`:"");
-  $("salPeriods").innerHTML=S.periods.map(P=>{
-    const parts=[];if(P.card>0)parts.push("💳 "+money(P.card));if(P.cash>0)parts.push("💵 "+money(P.cash));
-    const other=UI.r2(P.received-P.card-P.cash);if(other>0.004)parts.push("прочее "+money(other));
-    return `<div class="plan-card"><div class="log-row"><h3 style="margin:0">📆 ${periodLabel(P)}</h3><span class="hint" style="margin:0">${periodStatus(P)}</span></div>
-      <div style="margin-top:6px;font-size:14px;line-height:1.6">Должен получить: <b>${money(P.accrued)} лей</b><br>Получено: <b>${money(P.received)} лей</b>${parts.length?" ("+parts.join(" · ")+")":""}`+
-      (P.closedMark?`<br>🧾 Налог (не досчитались): <b>${money(P.tax)} лей</b>`:(P.closed?"":`<br>Осталось получить: <b>${money(P.due)} лей</b>`))+`</div>`+
-      (P.closedMark?`<button class="btn btn-gray" style="margin-top:8px" onclick="togglePeriod(${P.p})">↩ Открыть период снова</button>`:
-       (!S.closed&&P.accrued>0?`<button class="btn btn-gray" style="margin-top:8px" onclick="togglePeriod(${P.p})">🔒 Закрыть период (остаток ${money(P.due)} — налог)</button>`:""))+`</div>`;
-  }).join("");
-  const sp=$("salPeriod"),prevP=sp.value;
-  sp.innerHTML=S.periods.map(P=>`<option value="${P.p}">${periodLabel(P)}</option>`).join("");
-  sp.value=prevP&&salPeriodTouched?prevP:String(defaultPeriod(S));
-  const cl=S.closed;
+  const ym=salaryYm(),s=salaryStats(ym),rows=salaryReceipts(ym);
+  $("salSummary").innerHTML=`${MONTHS[currentDate.getMonth()]} ${currentDate.getFullYear()}<br>💼 Начислено: <b>${UI.fmt(s.acc)} лей</b><br>✅ Получено: <b>${UI.fmt(s.rec)} лей</b><br>⏳ К получению: <b>${UI.fmt(s.due)} лей</b>`;
+  $("salAmount").placeholder=s.due>0?String(s.due):"0";
+  const cl=Calc.salary(ym).closed;
+  if(cl)$("salSummary").innerHTML+=`<br>✅ <b>Месяц закрыт</b>: считается полученным`;
   $("salCloseBtn").textContent=cl?"↩ Открыть месяц снова":"✅ Закрыть месяц (получено раньше)";
-  const w=State.getWallets()||{},vl=AppStorage.get("valyuty",{})||{},names=Object.keys(w).filter(n=>(vl[n]||"MDL")==="MDL");
-  const fill=(id,guess)=>{const sel=$(id),pv=sel.value;
-    sel.innerHTML=names.map(n=>`<option value="${esc(n)}">${esc(n)} (${UI.fmt(w[n])} лей)</option>`).join("");
-    if(pv&&names.includes(pv))sel.value=pv;
-    else{const g=names.find(n=>guess.test(n));if(g)sel.value=g}};
-  fill("salCardW",/карт|card/i);fill("salCashW",/нал/i);
-  $("salList").innerHTML=rows.length?rows.map(o=>{
-    const r=o.ref||{},kind=r.kind==="card"?"💳 карта":r.kind==="cash"?"💵 нал":"",per=r.p?(r.p===1?"1–15":"16–конец"):"",z=o.zametka||"",ex=z.includes(" · ")?z.slice(z.indexOf(" · ")+3):"";
-    return `<div class="log-row" style="padding:6px 0;border-bottom:1px solid var(--divider)"><span>${esc(String(o.data||"").slice(0,10).split("-").reverse().join("."))} · ${esc([per,kind,o.koshel||"",ex].filter(Boolean).join(" · "))}</span><span><b class="pos">+${UI.fmt(o.summa)}</b> <button class="log-del" data-id="${esc(o.id)}" onclick="deleteSalary(this.dataset.id)">🗑</button></span></div>`}).join(""):empty("Получений за этот месяц нет");
-  salPreview();
-}
-function salCashInput(){$("salFinal").checked=UI.num($("salCash").value)>0;salPreview()}
-function salPreview(){
-  if(!$("salPreview"))return;
-  const ym=salaryYm(),S=Calc.salary(ym),P=S.periods[(+$("salPeriod").value||1)-1];
-  if(!P)return;
-  const card=UI.num($("salCard").value),cash=UI.num($("salCash").value),total=UI.r2(P.received+Math.max(0,card)+Math.max(0,cash));
-  $("salHint").innerHTML=P.closed?`🔒 Период закрыт${P.closedMark?` (налог ${money(P.tax)} лей)`:""}. Чтобы добавить получение, откройте его выше.`:`Должен получить за период: <b>${money(P.accrued)} лей</b><br>Уже получено: <b>${money(P.received)} лей</b> · осталось: <b>${money(P.due)} лей</b>`;
-  const tax=UI.r2(P.accrued-total);
-  $("salPreview").innerHTML=($("salFinal").checked
-    ?(tax>0.004?`🧾 Налог (не хватает до начисленного): <b>${money(tax)} лей</b>${P.accrued>0?` · ${(tax/P.accrued*100).toFixed(1)}%`:""}`:tax<-0.004?`⚠ Получено больше начисленного на <b>${money(-tax)} лей</b>`:`Налога нет: получено ровно начисленное`)
-    :`После записи получено: <b>${money(total)} лей</b>, останется: <b>${money(Math.max(0,P.accrued-total))} лей</b>`);
+  const w=State.getWallets()||{},vl=AppStorage.get("valyuty",{})||{},sel=$("salWallet"),prev=sel.value;
+  sel.innerHTML=Object.keys(w).filter(n=>(vl[n]||"MDL")==="MDL").map(n=>`<option value="${esc(n)}">${esc(n)} (${UI.fmt(w[n])} лей)</option>`).join("");
+  if(prev&&[...sel.options].some(o=>o.value===prev))sel.value=prev;
+  $("salList").innerHTML=rows.length?rows.map(o=>`<div class="log-row" style="padding:6px 0;border-bottom:1px solid var(--divider)"><span>${esc(String(o.data||"").slice(0,10).split("-").reverse().join("."))} · ${esc(o.koshel||"")}</span><span><b class="pos">+${UI.fmt(o.summa)}</b> <button class="log-del" data-id="${esc(o.id)}" onclick="deleteSalary(this.dataset.id)">🗑</button></span></div>`).join(""):empty("Получений за этот месяц нет");
 }
 function saveSalary(){
   if(!guardAction("saveSalary"))return;
   try{
-    const ym=salaryYm(),S=Calc.salary(ym),p=+$("salPeriod").value||1,P=S.periods[p-1];
-    if(P.closed){showAlertDialog("Период закрыт. Откройте его, чтобы добавить получение.");return}
-    const card=Math.max(0,UI.num($("salCard").value)),cash=Math.max(0,UI.num($("salCash").value));
-    if(!(card>0)&&!(cash>0)){showAlertDialog("Введите, сколько пришло на карту и/или получено наличными.");return}
-    const wc=$("salCardW").value,wn=$("salCashW").value;
-    if(card>0&&!wc)throw new Error("Выберите кошелёк карты");
-    if(cash>0&&!wn)throw new Error("Выберите кошелёк наличных");
-    const date=$("salDate").value||getLocalDateStr(),extra=$("salNote").value.trim();
-    const base=`Зарплата за ${MONTHS[salMonth.getMonth()]} ${salMonth.getFullYear()} (${P.from}–${P.to})`;
-    // Сначала карта, потом наличные
-    if(card>0)FinanceAPI.receive({date,wallet:wc,amount:card,category:"Зарплата",note:base+", карта"+(extra?" · "+extra:""),ref:{t:"salary",ym,p,kind:"card"},addCategory:true});
-    if(cash>0)FinanceAPI.receive({date,wallet:wn,amount:cash,category:"Зарплата",note:base+", наличные"+(extra?" · "+extra:""),ref:{t:"salary",ym,p,kind:"cash"},addCategory:true});
-    const fin=$("salFinal").checked;
-    if(fin)Calc.setSalaryPeriodClosed(ym,p,true);
-    $("salCard").value="";$("salCash").value="";$("salNote").value="";$("salFinal").checked=false;$("salDate").value=getLocalDateStr();salPeriodTouched=false;
-    renderSalary();
-    const P2=Calc.salary(ym).periods[p-1];
-    Notify.show(fin?(P2.tax>0?`✅ Получено ${UI.fmt(card+cash)} лей. Налог: ${UI.fmt(P2.tax)} лей`:`✅ Получено ${UI.fmt(card+cash)} лей`):`✅ Получено ${UI.fmt(card+cash)} лей`);
+    const ym=salaryYm(),s=salaryStats(ym);
+    let amt=UI.num($("salAmount").value);
+    if(!(amt>0))amt=s.due;
+    if(!(amt>0)){showAlertDialog("Весь заработок за месяц уже получен. Введите сумму вручную, если это аванс.");return}
+    const wallet=$("salWallet").value;
+    if(!wallet)throw new Error("Кошелёк не выбран");
+    FinanceAPI.receive({date:$("salDate").value||getLocalDateStr(),wallet,amount:amt,category:"Зарплата",note:`Зарплата за ${MONTHS[currentDate.getMonth()]} ${currentDate.getFullYear()}`,ref:{t:"salary",ym},addCategory:true});
+    $("salAmount").value="";$("salDate").value=getLocalDateStr();
+    renderSalary();Notify.show(`✅ Получено ${UI.fmt(amt)} лей`);
   }catch(e){Notify.error(e.message)}
-}
-function togglePeriod(p){
-  const ym=salaryYm(),P=Calc.salary(ym).periods[p-1];
-  showConfirmDialog(P.closedMark?"Открыть период снова? Налог будет пересчитан при следующем закрытии.":`Закрыть период ${periodLabel(P)}? Недостающие ${money(P.due)} лей будут считаться налогом.`,()=>{
-    Calc.setSalaryPeriodClosed(ym,p,!P.closedMark);renderSalary();Notify.show(P.closedMark?"Период открыт":"🔒 Период закрыт");
-  });
 }
 function toggleSalaryClosed(){
   const ym=salaryYm(),cl=Calc.salary(ym).closed;
@@ -677,13 +612,7 @@ function toggleSalaryClosed(){
 }
 function deleteSalary(id){
   showConfirmDialog("🗑 Удалить получение? Деньги будут списаны с кошелька.",()=>{
-    try{
-      const op=State.getOps().find(o=>String(o.id)===String(id)),r=op&&op.ref;
-      FinanceAPI.undo(id);
-      // Получение удалено — налог больше не определён, период снова открыт
-      if(r&&r.p)Calc.setSalaryPeriodClosed(r.ym,r.p,false);
-      renderSalary();Notify.show("🗑 Получение удалено")
-    }
+    try{FinanceAPI.undo(id);renderSalary();Notify.show("🗑 Получение удалено")}
     catch(e){Notify.error(e.message)}
   });
 }
