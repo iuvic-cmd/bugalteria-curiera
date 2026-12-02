@@ -3,6 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Учёт">
+<meta name="theme-color" content="#007aff">
 <title>💼 Финансы</title>
 <link rel="stylesheet" href="css/theme.css">
 <link rel="stylesheet" href="css/components.css">
@@ -48,7 +56,6 @@ label{font-size:13px;color:var(--text-dim);display:block;margin-top:6px}
 <script src="js/lib/guard.js"></script>
 <script src="js/lib/theme.js"></script>
 <script src="js/lib/pin.js"></script>
-<script src="js/lib/backup.js"></script>
 <script src="js/domain/state.js"></script>
 <script src="js/domain/migrate.js"></script>
 <script>Schema.run();</script>
@@ -128,9 +135,9 @@ function syncMoney(){
   S.kat_trat=clone(c.expense||S.kat_trat);
   S.kat_dohodov=clone(c.income||S.kat_dohodov);
 }
-function addOp(tip,w,kat,s,note,dt,pm){
+function addOp(tip,w,kat,s,note,dt){
   kat=(kat||"").trim();if(!kat)throw"Выбери категорию";
-  const p={date:dt,wallet:w,amount:s,category:kat,note,addCategory:true,pm};
+  const p={date:dt,wallet:w,amount:s,category:kat,note,addCategory:true};
   if(tip==="Трата")FinanceAPI.spend(p);else FinanceAPI.receive(p);
   syncMoney();
   const L=tip==="Трата"?S.kat_trat:S.kat_dohodov;if(!L.includes(kat))L.push(kat);
@@ -157,21 +164,11 @@ function mini(t,fs,ok,hint){MF={fs,ok};$("sh").innerHTML=`<h2>${t}</h2>${hint?`<
 function miniOk(){const v={};MF.fs.forEach(f=>v[f[0]]=$("m_"+f[0]).value.trim());try{MF.ok(v);save();closeSheet();render();toast("Сохранено")}catch(e){$("m_e").textContent=typeof e==="string"?e:e.message}}
 
 /* ---- форма быстрой операции ---- */
-/* ---- «В план месяца»: к какому месяцу плана отнести платёж (по умолчанию — по дате) ---- */
-const PM_MN=["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
-function pmOpts(extra){const d=new Date(),r=[["","Авто (по дате операции)"]];
-  for(let k=-1;k<=2;k++){const x=new Date(d.getFullYear(),d.getMonth()+k,1);r.push([x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0"),0]) }
-  if(extra&&!r.some(x=>x[0]===extra))r.push([extra,0]);
-  return r.map(([v,l])=>[v,v?v+" · "+PM_MN[+v.slice(5,7)-1]:l])}
-const pmVal=t=>/^\d{4}-\d{2}/.test(t||"")?t.slice(0,7):"";
-const pmSel=id=>`<label>📋 В план месяца</label><select id="${id}">${pmOpts().map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join("")}</select>`;
-function planMonth(id){const z=ops().find(x=>x.id===id),o=pmOpts(z.pm);
-  mini("В план месяца",[["pm","Месяц плана",o.map(x=>x[1]),(o.find(x=>x[0]===(z.pm||""))||o[0])[1]]],v=>{FinanceAPI.opPlanMonth(id,pmVal(v.pm));load()},"Деньги не меняются — только в какой месяц плана попадёт эта операция.")}
 function sheet(tip){
   const old=$("f_s")?$("f_s").value:"",oldD=$("f_d")?$("f_d").value:nowS().slice(0,10),w=W();
   let h=`<div class="seg">${["Трата","Доход","Перевод"].map(t=>`<button class="${t===tip?"on":""}" onclick="sheet('${t}')">${t}</button>`).join("")}</div><input id="f_s" inputmode="decimal" placeholder="Сумма" value="${esc(old)}"><label>Дата операции</label><input id="f_d" type="date" value="${esc(oldD)}">`;
   if(tip==="Перевод")h+=`<label>Откуда</label><select id="f_a" onchange="cv()">${opt(w)}</select><label>Куда</label><select id="f_b" onchange="cv()">${opt(w.concat(S.kartki.map(c=>"💳 "+c.nazvanie)),w[1])}</select><input id="f_c" inputmode="decimal" placeholder="Сумма к зачислению" style="display:none">`;
-  else h+=`<label>Кошелёк</label><select id="f_w">${opt(w)}</select><label>Категория</label><select id="f_k">${opt(tip==="Трата"?S.kat_trat:S.kat_dohodov)}</select>${pmSel("f_pm")}<div class="mut">Нет нужной? Добавь в «🗂 Разделы» → «🗂 Категории».</div>`;
+  else h+=`<label>Кошелёк</label><select id="f_w">${opt(w)}</select><label>Категория</label><select id="f_k">${opt(tip==="Трата"?S.kat_trat:S.kat_dohodov)}</select><div class="mut">Нет нужной? Добавь в «🗂 Разделы» → «🗂 Категории».</div>`;
   h+=`<input id="f_n" placeholder="Заметка (необязательно)"><div class="err" id="f_e"></div><button class="bt pri" onclick="submit('${tip}')">Сохранить</button><button class="bt" onclick="closeSheet()">Отмена</button>`;
   $("sh").innerHTML=h;$("ov").classList.add("on");if(tip==="Перевод")cv()}
 function cv(){const a=$("f_a").value,b=$("f_b").value,c=$("f_c");if(cur(a)===cur(b)){c.style.display="none";return}
@@ -179,7 +176,7 @@ function cv(){const a=$("f_a").value,b=$("f_b").value,c=$("f_c");if(cur(a)===cur
 function submit(tip){
   try{const s=num($("f_s").value),n=$("f_n").value.trim(),dt=stampFor($("f_d").value);
     if(tip==="Перевод")transfer($("f_a").value,$("f_b").value,s,num($("f_c").value),n,dt);
-    else addOp(tip,$("f_w").value,$("f_k").value,s,n,dt,$("f_pm").value);
+    else addOp(tip,$("f_w").value,$("f_k").value,s,n,dt);
     closeSheet();render();toast("Сохранено")
   }catch(e){$("f_e").textContent=typeof e==="string"?e:e.message}}
 
@@ -188,14 +185,13 @@ function row(z){
   const ic={"Трата":"➖","Доход":"➕","Перевод":"🔄","Конвертация":"🔄","Кредитка":"💳","Долг":"🤝","Кредит":"🏛","Ломбард":"🥇","Цель":"🎯"}[z.tip]||"•";
   const kp=(z.tip==="Кредитка"&&(z.napr==="покупка"||z.napr==="проценты"))||((z.tip==="Кредит"||z.tip==="Ломбард")&&z.napr==="платёж"),neg=z.tip==="Трата"||kp;
   const sg=neg?"-":z.tip==="Доход"?"+":"",c=neg?"r":z.tip==="Доход"?"g":"",w=z.koshel||"",ttl=z.kat||(z.kuda?w+" → "+z.kuda:z.tip);
-  return `<div class="row" onclick="opMenu(${z.id})"><div>${ic} ${esc(ttl)}<div class="mut">${esc((z.data||"").slice(0,16))} · ${esc(w)}${z.zametka?" · "+esc(z.zametka):""}${z.pm?" · 📋 "+esc(z.pm):""}${z.pt?" · 🔗 в плане":""}</div></div><b class="${c}">${sg}${fmt(z.summa)} ${esc(SY[cur(w)]||"")}</b></div>`}
+  return `<div class="row" onclick="opMenu(${z.id})"><div>${ic} ${esc(ttl)}<div class="mut">${esc((z.data||"").slice(0,16))} · ${esc(w)}${z.zametka?" · "+esc(z.zametka):""}</div></div><b class="${c}">${sg}${fmt(z.summa)} ${esc(SY[cur(w)]||"")}</b></div>`}
 function opMenu(id){const z=ops().find(x=>x.id===id),it=[];if(!z)return;
   if(z.ref){toast(z.ref.t==="salary"?"Создана в «Учёте» — отменяйте там":"Создана в «Скутере» — меняйте там");return}
   if(z.tip==="Трата"||z.tip==="Доход")it.push(["✏️ Изменить",()=>editOp(id)]);
   if(["Трата","Доход","Перевод","Корректировка"].includes(z.tip))it.push(["↩️ Отменить операцию",()=>ask("Отменить эту операцию?",()=>undo(id))]);
   if(z.tip==="Кредитка")it.push(["↩️ Отменить операцию",()=>ask("Отменить эту операцию?",()=>undoCard(id))]);
   if(["Кредит","Ломбард","Долг","Цель","Конвертация"].includes(z.tip))it.push(["↩️ Отменить операцию",()=>ask("Отменить эту операцию? Деньги и остаток вернутся.",()=>undo(id))]);
-  it.push(["📋 В план месяца…",()=>planMonth(id)]);
   if(it.length)mm(esc(z.tip)+" · "+fmt(z.summa),it)}
 function editOp(id){const z=ops().find(x=>x.id===id),L=z.tip==="Трата"?S.kat_trat:S.kat_dohodov;
   mini("Изменить",[["k","Категория",L.includes(z.kat)?L:L.concat(z.kat),z.kat],["s","Сумма",null,z.summa,1],["d","Дата",null,(z.data||"").slice(0,10),0,"date"],["w","Кошелёк",W(),z.koshel],["n","Заметка",null,z.zametka||""]],v=>{FinanceAPI.opEdit({id,category:v.k,amount:v.s,date:v.d,wallet:v.w,note:v.n});load()})}
@@ -273,7 +269,7 @@ function newD(){const NEWP="➕ Новый человек…",people=[...new Set
     FinanceAPI.debtNew({borrowed:v.t==="Я взял в долг",person:kk,wallet:v.w,amount:v.s,note:v.n});load()});
   const st=()=>{$("m_kn").style.display=$("m_k").value===NEWP?"block":"none"};$("m_k").onchange=st;st()}
 function payD(id){const d=S.dolgi.find(x=>x.id===id),w=W().filter(x=>cur(x)===dv(d));if(!w.length)return toast("Нет кошелька в этой валюте");
-  mini("Погашение: "+esc(d.kto),[["w","Кошелёк",w],["s","Сумма (макс. "+fmt(d.ostatok)+")",null,d.ostatok,1],["pm","В план месяца",pmOpts().map(x=>x[1]),pmOpts()[0][1]]],v=>{FinanceAPI.debtPay({debtId:id,wallet:v.w,amount:v.s,pm:pmVal(v.pm)});load()})}
+  mini("Погашение: "+esc(d.kto),[["w","Кошелёк",w],["s","Сумма (макс. "+fmt(d.ostatok)+")",null,d.ostatok,1]],v=>{FinanceAPI.debtPay({debtId:id,wallet:v.w,amount:v.s});load()})}
 
 /* ---- цели ---- */
 // Кошелёк цели: на нём лежат деньги фонда. Прогресс = баланс этого кошелька (+ старый остаток цели, если он был).
@@ -377,33 +373,15 @@ function cards(){
     <div class="two"><div><div class="mut">Баланс</div><b class="${bl<0?"r":"g"}">${bl<0?"−":""}${fmt(Math.abs(bl))}</b></div><div><div class="mut">Долг</div><b class="${c.dolg>0?"r":""}">${fmt(c.dolg)}</b></div><div><div class="mut">Лимит</div><b>${fmt(c.limit)}</b></div></div>
     <div class="mut" style="margin-top:8px">${c.dolg>c.limit?"⚠ сверх лимита на "+fmt(r2(c.dolg-c.limit))+" · ":""}${c.stavka?c.stavka+"% годовых":"ставка не указана"}${c.den?" · платёж до "+c.den+"-го":""}${c.min?" · мин. "+fmt(c.min):""}${c.koshel&&c.koshel in S.kohelki?" · 👛 "+esc(c.koshel):""}${c.posl===nowS().slice(0,7)?" · ✅ оплачено":""}${cdue(c)?" · 🔔 пора платить":""}</div>
     <div class="two" style="margin-top:6px"><div><button class="bt pri" onclick="cardBuy(${c.id})">🛍 Покупка</button></div><div><button class="bt" onclick="cardPay(${c.id})">💰 Платёж</button></div></div>
-    <button class="bt" style="border-color:var(--accent);color:var(--accent)" onclick="cardInterest(${c.id})">📈 Проценты за месяц (по факту)</button>
-    <div class="mut" style="margin:2px 0 6px">${cardIntInfo(c)}</div>
     <button class="bt" onclick="cardMenu(${c.id})">⚙ Ещё</button></div>`}).join("")+`<button class="bt pri" onclick="cardNew()">Добавить карту</button>`}
 function cardNew(){mini("Новая кредитная карта",[["n","Название"],["l","Лимит",null,"",1],["d","Долг банку (потрачено + проценты)",null,"0",1],["r","Ставка, % годовых",null,"",1],["y","День платежа (1-31)",null,"",1],["m","Мин. платёж в месяц",null,"",1],["w","Кошелёк карты (по умолчанию для платежей и снятия)",WM()]],v=>{
   const l=pos(v.l),d=Math.abs(r2(num(v.d||0))),r=num(v.r||0)||0,y=Math.round(num(v.y||0))||0,m=r2(num(v.m||0))||0;
   if(!v.n)throw"Укажи название";if(S.kartki.some(c=>c.nazvanie===v.n))throw"Такая карта уже есть";if(y<0||y>31)throw"День от 1 до 31";
   S.kartki.push({id:mid(S.kartki),nazvanie:v.n,limit:l,dolg:d,stavka:r,den:y,min:m,koshel:v.w,posl:""})})}
 function cardBuy(id){const c=S.kartki.find(x=>x.id===id);
-  mini("Покупка: "+esc(c.nazvanie),[["k","Категория",S.kat_trat],["s","Сумма",null,"",1],["n","Заметка"],["pm","В план месяца",pmOpts().map(x=>x[1]),pmOpts()[0][1]]],v=>{FinanceAPI.cardBuy({cardId:id,category:v.k,amount:v.s,note:v.n,pm:pmVal(v.pm)});load()},"Доступно: "+fmt(Math.max(0,r2(c.limit-c.dolg))))}
+  mini("Покупка: "+esc(c.nazvanie),[["k","Категория",S.kat_trat],["s","Сумма",null,"",1],["n","Заметка"]],v=>{FinanceAPI.cardBuy({cardId:id,category:v.k,amount:v.s,note:v.n});load()},"Доступно: "+fmt(Math.max(0,r2(c.limit-c.dolg))))}
 function cardPay(id){const c=S.kartki.find(x=>x.id===id),ws=WM();if(!ws.length)return toast("Нет кошелька в леях");
   mini("Платёж по карте: "+esc(c.nazvanie),[["w","Откуда платим",ws,c.koshel],["s","Сумма (долг "+fmt(c.dolg)+")",null,c.min&&c.min<=c.dolg?c.min:c.dolg,1]],v=>{FinanceAPI.payCard({wallet:v.w,cardId:id,amount:v.s});load()})}
-// Проценты, уже внесённые по карте за месяц ym (операции «Кредитка / проценты»)
-const cardIntSum=(c,ym)=>r2(ops().filter(z=>z.tip==="Кредитка"&&z.napr==="проценты"&&String(z.cid)===String(c.id)&&String(z.data||"").startsWith(ym)).reduce((a,z)=>a+(+z.summa||0),0));
-const prevYm=ym=>{const [y,m]=ym.split("-").map(Number),d=new Date(y,m-2,1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")};
-function cardIntInfo(c){const ym=nowS().slice(0,7),a=cardIntSum(c,ym),b=cardIntSum(c,prevYm(ym));
-  return "Проценты внесены: "+PM_MN[+ym.slice(5,7)-1].toLowerCase()+" "+fmt(a)+" · "+PM_MN[+prevYm(ym).slice(5,7)-1].toLowerCase()+" "+fmt(b)}
-// Фактические проценты из выписки банка: можно ввести суммой «412,82+137,48+25,85». Долг по карте растёт на эту сумму.
-function cardInterest(id){const c=S.kartki.find(x=>x.id===id),now=nowS(),dom=+now.slice(8,10);
-  // 1–5 числа обычно вносят проценты за прошлый месяц: подставляем его последний день
-  const d0=dom<=5?(()=>{const t=new Date(+now.slice(0,4),+now.slice(5,7)-1,0);return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0")})():now.slice(0,10);
-  const est=c.stavka>0?r2(c.dolg*c.stavka/1200):0;
-  mini("Проценты: "+esc(c.nazvanie),[["s","Сумма процентов (можно: 412,82+137,48+25,85)",null,""],["d","Дата списания банком",null,d0,0,"date"],["n","Заметка",null,"Проценты за "+PM_MN[+d0.slice(5,7)-1].toLowerCase()]],v=>{
-    const parts=String(v.s||"").split("+").map(x=>num(x)).filter(x=>x>0),tot=r2(parts.reduce((a,b)=>a+b,0));
-    if(!(tot>0))throw"Введите сумму процентов";
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(v.d))throw"Укажите дату";
-    FinanceAPI.cardFee({cardId:id,amount:tot,date:stampFor(v.d),note:v.n});load()},
-    "Долг по карте вырастет на эту сумму (как в выписке банка)."+(est?" Ориентир по ставке "+c.stavka+"%: ≈ "+fmt(est)+" в месяц.":""))}
 function cardFee(id){const c=S.kartki.find(x=>x.id===id);
   mini("Проценты / комиссия: "+esc(c.nazvanie),[["s","Сумма (увеличит долг)",null,"",1],["n","Заметка"]],v=>{FinanceAPI.cardFee({cardId:id,amount:v.s,note:v.n});load()})}
 function cardCash(id){const c=S.kartki.find(x=>x.id===id);
