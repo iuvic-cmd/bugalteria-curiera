@@ -272,12 +272,13 @@ details.tree.d>summary{background:var(--subtle-bg);color:var(--accent);font-weig
 <script>Schema.run();</script>
 <script src="js/domain/selectors.js"></script>
 <script src="js/domain/tariff.js"></script>
+<script src="js/domain/orders.js"></script>
+<script src="js/domain/schedule.js"></script>
 <script src="js/domain/finance-api.js"></script>
 <script>
 try{Theme.init()}catch(e){}
 
 if(!State.getHelp){State.getHelp=()=>AppStorage.get("help",null);State.setHelp=v=>AppStorage.set("help",v)}
-if(!State.getOrdersLog){State.getOrdersLog=()=>AppStorage.get("orders_log",null);State.setOrdersLog=v=>AppStorage.set("orders_log",v)}
 
 // ==========================================
 //  ХЕЛПЕРЫ
@@ -323,12 +324,10 @@ function loadData(){
   shiftConfig=State.getShift();
   helpConfig=State.getHelp();
   rosterConfig=State.getRoster()||{A:{},B:{}};
-  ordersLog=State.getOrdersLog();
-  if(!Array.isArray(ordersLog)){
-    ordersLog=getHistory().filter(d=>(d.nightOrders||0)+(d.apOrders||0)>0).map(d=>({id:"bf_"+d.date,date:d.date,time:"из истории дня",addedNight:d.nightOrders||0,addedAp:d.apOrders||0}));
-    State.setOrdersLog(ordersLog);
-  }
+  ordersLog=Orders.log();
 }
+// После любой операции Orders перечитываем дни и лог из хранилища
+function reloadOrders(){DAYS=State.getDays()||{};ordersLog=Orders.log()}
 
 // ==========================================
 //  UI-утилиты
@@ -360,74 +359,26 @@ function refreshAll(){renderCal();updateMonthCounter();loadHistory();displayOrde
 // ==========================================
 const personName=(shift,n)=>{const r=rosterConfig&&rosterConfig[shift==="А"?"A":"B"];return r&&r[n]?String(r[n]).trim():""};
 const personLabel=(shift,n)=>{const nm=personName(shift,n);return nm?`${shift}${n} ${nm}`:`${shift}${n}`};
-const getRotatingPairs=()=>[[1,2],[3,4],[5,6],[7,1],[2,3],[4,5],[6,7]];
-const dayDiff=(a,b)=>Math.round((new Date(b+"T12:00:00")-new Date(a+"T12:00:00"))/86400000);
-function isWorkDay(ds,first){const p=((dayDiff(first,ds)%4)+4)%4;return p===0||p===1}
-function getWorkDayIndex(ds,first){
-  const diff=dayDiff(first,ds),pos=((diff%4)+4)%4;
-  if(pos>=2)return null;
-  return (diff>=0?Math.floor(diff/4):Math.ceil((diff-3)/4))*2+pos;
-}
-const getPairForWorkDay=(wdi,offset)=>{const idx=(((wdi+(+offset||0))%7)+7)%7;return{index:idx,pair:getRotatingPairs()[idx]}};
-function isMyShortDay(ds){
-  if(!shiftConfig||!shiftConfig.myNumber||!shiftConfig.firstWorkDay)return false;
-  const wdi=getWorkDayIndex(ds,shiftConfig.firstWorkDay);
-  return wdi!==null&&getPairForWorkDay(wdi,shiftConfig.offset).pair.includes(+shiftConfig.myNumber);
-}
-function getOtherShiftFirstWorkDay(){
-  if(!shiftConfig||!shiftConfig.firstWorkDay)return null;
-  const d=new Date(shiftConfig.firstWorkDay+"T12:00:00");d.setDate(d.getDate()+2);return getLocalDateStr(d);
-}
-function countNonWorkWeekdays(start,target,firstRef){
-  if(!firstRef)return -1;
-  const s=new Date(start+"T12:00:00"),t=new Date(target+"T12:00:00");
-  if(t<=s)return -1;
-  let count=0;const d=new Date(s);d.setDate(d.getDate()+1);
-  while(d<=t){const dow=d.getDay();if(dow!==0&&dow!==6&&!isWorkDay(getLocalDateStr(d),firstRef))count++;d.setDate(d.getDate()+1)}
-  return count;
-}
-const isWeekendStr=ds=>{const w=new Date(ds+"T12:00:00").getDay();return w===0||w===6};
-function getHelpPositionForDate(ds){
-  if(!helpConfig||!helpConfig.lastMyHelpDate||!shiftConfig||!shiftConfig.firstWorkDay||!shiftConfig.myNumber)return null;
-  if(isWeekendStr(ds)||isWorkDay(ds,shiftConfig.firstWorkDay))return null;
-  const anchor=helpConfig.lastMyHelpDate,my=+shiftConfig.myNumber;
-  if(ds===anchor)return my;
-  const count=countNonWorkWeekdays(anchor,ds,shiftConfig.firstWorkDay);
-  return count<0?null:(((my-1+count)%7)+7)%7+1;
-}
-function getHelpPositionForDateOther(ds){
-  if(!helpConfig||!helpConfig.lastOtherHelpDate)return null;
-  const otherFirst=getOtherShiftFirstWorkDay();
-  if(!otherFirst||isWeekendStr(ds)||isWorkDay(ds,otherFirst))return null;
-  const anchor=helpConfig.lastOtherHelpDate;
-  if(ds===anchor)return 1;
-  const count=countNonWorkWeekdays(anchor,ds,otherFirst);
-  return count<0?null:count%7+1;
-}
-const isMyHelpDay=ds=>!!(helpConfig&&shiftConfig&&shiftConfig.myNumber&&getHelpPositionForDate(ds)===+shiftConfig.myNumber);
-function getShortPairForOtherShift(ds){
-  const of=getOtherShiftFirstWorkDay();
-  if(!of||!shiftConfig)return null;
-  const wdi=getWorkDayIndex(ds,of);
-  return wdi===null?null:getPairForWorkDay(wdi,shiftConfig.offset).pair;
-}
-const autoType=ds=>isWorkDay(ds,shiftConfig.firstWorkDay)?(isMyShortDay(ds)?"short":"work"):(!isWeekendStr(ds)&&isMyHelpDay(ds)?"help":"weekend");
+// Логика графика живёт в js/domain/schedule.js (чистые функции). Здесь только обёртки с текущими настройками.
+const getRotatingPairs=()=>Schedule.PAIRS;
+const dayDiff=Schedule.dayDiff;
+const isWorkDay=Schedule.isWorkDay;
+const getWorkDayIndex=Schedule.workDayIndex;
+const getPairForWorkDay=Schedule.pairForWorkDay;
+const isMyShortDay=ds=>Schedule.isMyShortDay(ds,shiftConfig);
+const getOtherShiftFirstWorkDay=()=>Schedule.otherFirstWorkDay(shiftConfig);
+const countNonWorkWeekdays=Schedule.countNonWorkWeekdays;
+const isWeekendStr=Schedule.isWeekend;
+const getHelpPositionForDate=ds=>Schedule.helpPosition(ds,shiftConfig,helpConfig);
+const getHelpPositionForDateOther=ds=>Schedule.helpPositionOther(ds,shiftConfig,helpConfig);
+const isMyHelpDay=ds=>Schedule.isMyHelpDay(ds,shiftConfig,helpConfig);
+const getShortPairForOtherShift=ds=>Schedule.shortPairForOtherShift(ds,shiftConfig);
+const autoType=ds=>Schedule.autoType(ds,shiftConfig,helpConfig);
 
-const GEN_BACK=2,GEN_FWD=12;
+const GEN_FWD=Schedule.GEN_FWD;
 function markAutoSchedule(){
-  let h=getHistory().filter(d=>!(d.generated!==false&&["help","short","work","weekend"].includes(d.dayType)&&!d.nightOrders&&!d.apOrders&&!d.total&&!d.note));
-  if(shiftConfig&&shiftConfig.firstWorkDay){
-    const now=new Date(),idx=new Map(h.map((d,i)=>[d.date,i]));
-    for(let mo=-GEN_BACK;mo<=GEN_FWD;mo++){
-      const dt=new Date(now.getFullYear(),now.getMonth()+mo,1),y=dt.getFullYear(),m=dt.getMonth()+1,last=new Date(y,m,0).getDate();
-      for(let d=1;d<=last;d++){
-        const ds=dstr(y,m,d),type=autoType(ds),i=idx.get(ds);
-        if(i!==undefined){if(h[i].generated)h[i].dayType=type}
-        else{idx.set(ds,h.length);h.push({date:ds,dayType:type,nightOrders:0,apOrders:0,total:0,generated:true})}
-      }
-    }
-  }
-  setHistory(h);refreshAll();
+  setHistory(Schedule.generate(getHistory(),shiftConfig,helpConfig));
+  refreshAll();
 }
 
 function initSetupForm(){
@@ -447,17 +398,8 @@ function fillSetupForm(){
 }
 function saveShiftSetup(){
   const first=$("cfgFirst").value,my=+$("cfgMy").value,off=+$("cfgOff").value,hm=$("cfgHelpMy").value,ho=$("cfgHelpOther").value;
-  if(!first){showAlertDialog("Укажите первый рабочий день смены.");return}
-  if(!(my>=1&&my<=7)){showAlertDialog("Выберите свой номер (1–7).");return}
-  if(hm){
-    if(isWeekendStr(hm)){showAlertDialog("Дата моей подмоги не должна быть выходным (сб/вс).");return}
-    if(isWorkDay(hm,first)){showAlertDialog("Дата моей подмоги попадает на рабочий день смены — подмога бывает только в нерабочие будни.");return}
-  }
-  if(ho){
-    const of=(()=>{const d=new Date(first+"T12:00:00");d.setDate(d.getDate()+2);return getLocalDateStr(d)})();
-    if(isWeekendStr(ho)){showAlertDialog("Дата подмоги другой смены не должна быть выходным (сб/вс).");return}
-    if(isWorkDay(ho,of)){showAlertDialog("Эта дата — рабочий день другой смены. Нужен будний день, когда она отдыхает (а ваша смена работает).");return}
-  }
+  const err=Schedule.validateSetup({first,my,hm,ho});
+  if(err){showAlertDialog(err);return}
   shiftConfig={...(shiftConfig||{}),firstWorkDay:first,myNumber:my,offset:off};
   helpConfig={...(helpConfig||{}),lastMyHelpDate:hm||"",lastOtherHelpDate:ho||""};
   State.setShift(shiftConfig);State.setHelp(helpConfig);
@@ -509,15 +451,9 @@ function saveDay(){
     if(!date){showAlertDialog("❌ Выберите дату!");return}
     const dayType=$("dayType").value;
     const nightOrders=parseInt($("nightOrders").value)||0,apOrders=parseInt($("apOrders").value)||0;
-    const total=calcTotal(date,nightOrders,apOrders);
     const singleOnly=$("singleDayOnly").checked;
-    const rec={date,dayType,nightOrders,apOrders,total,generated:false,note:$("dayNote").value.trim()};
-
-    const h=getHistory(),i=h.findIndex(d=>d.date===date);
-    const o=i>=0?h[i]:null,dn=nightOrders-(o?o.nightOrders||0:0),da=apOrders-(o?o.apOrders||0:0);
-    if(dn||da){ordersLog.push({id:Date.now()+"_"+Math.random().toString(36).slice(2,7),date,time:new Date().toLocaleString(),addedNight:dn,addedAp:da});State.setOrdersLog(ordersLog)}
-    if(i>=0)h[i]=rec;else h.push(rec);
-    setHistory(h);
+    Orders.setDay(date,{type:dayType,night:nightOrders,ap:apOrders,note:$("dayNote").value.trim()});
+    reloadOrders();
 
     let msg="✅ День сохранён";
     if(dayType==="help"&&!singleOnly){
@@ -538,8 +474,8 @@ function saveDay(){
 function clearCurrentDay(){
   const date=$("date").value||getLocalDateStr();
   showConfirmDialog(`Очистить данные за ${date}?`,()=>{
-    setHistory(getHistory().filter(d=>d.date!==date));
-    ordersLog=ordersLog.filter(e=>e.date!==date);State.setOrdersLog(ordersLog);
+    try{Orders.removeDay(date)}catch(e){return Notify.error(e.message)}
+    reloadOrders();
     $("dayType").value="work";clearDayForm();
     if(shiftConfig&&shiftConfig.firstWorkDay)markAutoSchedule();else refreshAll();
     Notify.show(`🗑 День очищен: ${date}`);
@@ -558,14 +494,10 @@ function addOrders(){
     const date=$("date").value;
     const n=parseInt($("addNightOrders").value)||0,a=parseInt($("addApOrders").value)||0;
     if(!n&&!a){showAlertDialog("Добавьте заказ!");return}
-    const h=getHistory();
-    let rec=h.find(d=>d.date===date);
-    if(rec){rec.nightOrders=(rec.nightOrders||0)+n;rec.apOrders=(rec.apOrders||0)+a;rec.total=calcTotal(date,rec.nightOrders,rec.apOrders);rec.generated=false}
-    else{rec={date,dayType:$("dayType").value||"work",nightOrders:n,apOrders:a,total:calcTotal(date,n,a),generated:false};h.push(rec)}
-    setHistory(h);
-    ordersLog.push({id:Date.now()+"_"+Math.random().toString(36).slice(2,7),date,time:new Date().toLocaleString(),addedNight:n,addedAp:a});
-    State.setOrdersLog(ordersLog);
-    $("nightOrders").value=rec.nightOrders;$("apOrders").value=rec.apOrders;
+    const r=Orders.add(date,n,a,{type:$("dayType").value||"work"});
+    reloadOrders();
+    $("nightOrders").value=r.night;$("apOrders").value=r.ap;
+    if(r.type!==$("dayType").value)$("dayType").value=r.type; // «Выходной» с заказами стал рабочим
     closeAddOrdersModal();refreshAll();
     Notify.show(`✅ Добавлено: +${n}🌙 +${a}📦`);
   }catch(e){Notify.error(e.message)}
@@ -647,7 +579,7 @@ function displayOrdersLog(){
           Object.keys(byDay).sort().reverse().map(ds=>{
             const es=byDay[ds],label=ds.split("-").reverse().join(".");
             return `<details class="tree d"><summary><span>📅 ${label}</span><span>🌙${sum(es,e=>e.addedNight||0)} 📦${sum(es,e=>e.addedAp||0)} (${es.length})</span></summary><div class="tree-body">`+
-              es.map(e=>`<div class="log-row"><span>🕐 ${esc(e.time)} | ${(e.addedNight>0?"+":"")+e.addedNight}🌙 ${(e.addedAp>0?"+":"")+e.addedAp}📦</span><button class="log-del" data-id="${esc(e.id)}" onclick="deleteLogEntry(this.dataset.id)">🗑</button></div>`).join("")+
+              es.map(e=>`<div class="log-row"><span>🕐 ${esc(Orders.fmtTime(e))} | ${(e.addedNight>0?"+":"")+e.addedNight}🌙 ${(e.addedAp>0?"+":"")+e.addedAp}📦</span><button class="log-del" data-id="${esc(e.id)}" onclick="deleteLogEntry(this.dataset.id)">🗑</button></div>`).join("")+
               `<button class="btn btn-red" style="margin-top:6px;padding:6px;font-size:12px" data-date="${ds}" onclick="deleteLogDay(this.dataset.date)">🗑 Удалить все ${label}</button></div></details>`;
           }).join("")+`</details>`;
       }).join("")+`</details>`;
@@ -655,25 +587,15 @@ function displayOrdersLog(){
 }
 function deleteLogEntry(id){
   showConfirmDialog("🗑 Удалить запись?",()=>{
-    const e=ordersLog.find(x=>x.id===id);
-    if(e){
-      const h=getHistory(),rec=h.find(d=>d.date===e.date);
-      if(rec){
-        rec.nightOrders=Math.max(0,(rec.nightOrders||0)-(e.addedNight||0));
-        rec.apOrders=Math.max(0,(rec.apOrders||0)-(e.addedAp||0));
-        rec.total=calcTotal(rec.date,rec.nightOrders,rec.apOrders);
-        setHistory(h);
-      }
-    }
-    ordersLog=ordersLog.filter(x=>x.id!==id);State.setOrdersLog(ordersLog);
+    try{Orders.removeEntry(id)}catch(e){return Notify.error(e.message)}
+    reloadOrders();
     refreshAll();Notify.show("🗑 Запись удалена и день пересчитан");
   });
 }
 function deleteLogDay(ds){
   showConfirmDialog(`🗑 Удалить все записи за ${ds}? Итоги дня будут обнулены.`,()=>{
-    ordersLog=ordersLog.filter(e=>e.date!==ds);State.setOrdersLog(ordersLog);
-    const h=getHistory(),rec=h.find(d=>d.date===ds);
-    if(rec){rec.nightOrders=0;rec.apOrders=0;rec.total=0;setHistory(h)}
+    try{Orders.clearDay(ds)}catch(e){return Notify.error(e.message)}
+    reloadOrders();
     refreshAll();Notify.show("🗑 Записи удалены, день обнулён");
   });
 }
