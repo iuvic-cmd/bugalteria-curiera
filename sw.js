@@ -1,4 +1,4 @@
-const CACHE_NAME = 'uchot-v18';
+const CACHE_NAME = 'uchot-v20';
 const NETWORK_TIMEOUT_MS = 3000; // дольше ждать сеть не будем: курьеру на слабом интернете важнее открыть приложение
 const ASSETS = [
   './',
@@ -21,6 +21,8 @@ const ASSETS = [
   './js/lib/backup.js',
   './js/domain/state.js',
   './js/domain/tariff.js',
+  './js/domain/orders.js',
+  './js/domain/schedule.js',
   './js/domain/migrate.js',
   './js/domain/selectors.js',
   './js/domain/finance-api.js',
