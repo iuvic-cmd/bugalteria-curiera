@@ -278,13 +278,15 @@
 
     // Итоги плана месяца. «Осталось внести» — только по незакрытым задачам: закрытая задача
     // (галочка или факт не меньше плана) больше ничего не должна, даже если факт меньше плана.
+    // Блоки доходов (sec.income: зарплата, взнос в котёл) не входят в итоги: это деньги, которые приходят,
+    // а не платежи. Так же считает и plan.html.
     function planSummary(ym) {
         const pl = (AppStorage.get("plans", {}) || {})[ym];
         if (!pl) return null;
         const OPS = planOps();
         let plan = 0, fact = 0, covered = 0, count = 0;
         const open = [];
-        pl.sections.forEach(sec => sec.tasks.forEach(t => {
+        pl.sections.filter(sec => !sec.income).forEach(sec => sec.tasks.forEach(t => {
             const auto = isAuto(t), p = pnum(t.plan), f = auto ? Math.round(autoFact(t.src, ym, OPS)) : pnum(t.fact);
             const done = !!(t.done || (auto && p > 0 && f >= p));
             plan += p; fact += f; count++;
