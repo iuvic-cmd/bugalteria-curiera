@@ -70,6 +70,7 @@ h1{font-size:24px;margin-bottom:2px}.sub{color:var(--text-dim);font-size:13px;ma
 <script>Schema.run();</script>
 <script src="js/domain/selectors.js"></script>
 <script src="js/domain/tariff.js"></script>
+<script src="js/domain/orders.js"></script>
 <script>
 Theme.init();
 const $ = id => document.getElementById(id), esc = UI.esc, fmt = UI.fmt;
@@ -80,36 +81,16 @@ const prevYm = ym => { const [y, m] = ym.split("-").map(Number), d = new Date(y,
 const ruMonth = ym => MONTHS[+ym.slice(5, 7) - 1];
 const row = (href, left, sub, right) => `<a class="row" href="${href}"><span>${left}${sub ? `<small>${sub}</small>` : ""}</span><b>${right}</b></a>`;
 
-// Заказы за сегодня: пишем в те же данные, что и «Учёт» (день + лог заказов)
+// Заказы за сегодня: пишем в те же данные, что и «Учёт» (день + лог заказов), через Orders
 function addOrders(n, a) {
   if (!guardAction("todayAdd", 300)) return;
-  try {
-    const ds = UI.date.local(), days = State.getDays() || {};
-    const r = days[ds] || { type: "work", night: 0, ap: 0, total: 0 };
-    r.night = (+r.night || 0) + n; r.ap = (+r.ap || 0) + a;
-    r.total = Tariff.calcTotal(ds, r.night, r.ap); r.generated = false;
-    days[ds] = r; State.setDays(days);
-    const log = AppStorage.get("orders_log", null);
-    if (Array.isArray(log)) { // если лога ещё нет, «Учёт» сам соберёт его из дней
-      log.push({ id: Date.now() + "_" + Math.random().toString(36).slice(2, 7), date: ds, time: new Date().toLocaleString(), addedNight: n, addedAp: a });
-      AppStorage.set("orders_log", log);
-    }
-    render(); Notify.show(`✅ +${n}🌙 +${a}📦`);
-  } catch (e) { Notify.error(e.message); }
+  try { Orders.add(UI.date.local(), n, a); render(); Notify.show(`✅ +${n}🌙 +${a}📦`); }
+  catch (e) { Notify.error(e.message); }
 }
 function undoLast() {
   if (!guardAction("todayUndo", 300)) return;
-  const ds = UI.date.local(), log = AppStorage.get("orders_log", null);
-  if (!Array.isArray(log)) return Notify.error("Откройте «Учёт» один раз, чтобы включить отмену");
-  let i = -1; log.forEach((e, k) => { if (e.date === ds) i = k; });
-  if (i < 0) return Notify.error("Сегодня нечего отменять");
-  const e = log[i], days = State.getDays() || {}, r = days[ds];
-  if (r) {
-    r.night = Math.max(0, (+r.night || 0) - (e.addedNight || 0)); r.ap = Math.max(0, (+r.ap || 0) - (e.addedAp || 0));
-    r.total = Tariff.calcTotal(ds, r.night, r.ap); State.setDays(days);
-  }
-  log.splice(i, 1); AppStorage.set("orders_log", log);
-  render(); Notify.show("↩ Отменено");
+  try { Orders.undoLast(UI.date.local()); render(); Notify.show("↩ Отменено"); }
+  catch (e) { Notify.error(e.message === "Нечего отменять" ? "Сегодня нечего отменять" : e.message); }
 }
 
 function doBackup() {
