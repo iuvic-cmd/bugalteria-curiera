@@ -16,6 +16,12 @@
         getShift() { return AppStorage.get("shift", null); },
         setShift(s) { AppStorage.set("shift", s); },
         
+        // Подмога (даты, от которых считается очередь) и лог добавленных заказов
+        getHelp() { return AppStorage.get("help", null); },
+        setHelp(h) { AppStorage.set("help", h); },
+        getOrdersLog() { return AppStorage.get("orders_log", null); },
+        setOrdersLog(l) { AppStorage.set("orders_log", l); },
+
         getRoster() { return AppStorage.get("roster", { A: {}, B: {} }); },
         setRoster(r) { AppStorage.set("roster", r); },
         
